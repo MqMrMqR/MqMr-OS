@@ -5,7 +5,7 @@ const cookieName = '__Host-mqr-device';
 const lifetime = 14 * 24 * 60 * 60;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
-const mailActions = new Set(['list', 'read', 'modify', 'addresses', 'add-address', 'send', 'attachment']);
+const mailActions = new Set(['list', 'read', 'modify', 'addresses', 'add-address', 'send', 'attachment', 'draft-key']);
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -142,8 +142,9 @@ async function activeToken(row, env) {
     ...identity, or: '(refresh_until.is.null,refresh_until.lt.' + now.toISOString() + ')'
   }, 'PATCH', { refresh_until: until });
   if (!leased) {
-    for (let attempt = 0; attempt < 5; attempt++) {
-      await new Promise(resolve => setTimeout(resolve, 200));
+    const deadline = Date.now() + 6500;
+    while (Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 450));
       const latest = await findDevice(env, row.cookie_hash);
       if (!latest) return null;
       if (latest.credential_version !== row.credential_version) {
@@ -222,7 +223,7 @@ async function saveProfile(request, env, token) {
 
 const allowedMethods = {
   capability: 'GET', status: 'GET', devices: 'GET', remember: 'POST', revoke: 'POST',
-  lock: 'POST', mail: 'POST', profile: 'POST'
+  lock: 'POST', mail: 'POST', profile: 'POST', 'profile-settings': 'GET'
 };
 
 async function handle(request, env, context) {
@@ -282,6 +283,11 @@ async function handle(request, env, context) {
   })().catch(() => {}));
 
   if (route === 'status') return json({ remembered: true });
+  if (route === 'profile-settings') {
+    const response = await upstream(env, '/rest/v1/profile_homepage?select=payload,revision&singleton=eq.true', { token });
+    if (!response.ok) throw new HttpError(502, 'The profile settings could not be loaded.');
+    return json(await response.json());
+  }
   if (route === 'devices') {
     const rows = await table(env, {
       select: 'id,label,last_seen_at,expires_at', expires_at: 'gt.' + new Date().toISOString(), order: 'last_seen_at.desc'

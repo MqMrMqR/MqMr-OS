@@ -1,5 +1,5 @@
 import { isLocalPreview } from './preview-mode.js';
-import { url, publishableKey } from './mail-access.js?v=quick';
+import { url, publishableKey } from './mail-access.js?v=integrity-1';
 import { normalizeAppearance } from './profile-appearance.js';
 
 const storageKey = 'mqr-profile-preview';
@@ -17,11 +17,11 @@ const defaults = {
   handle: 'MqMr',
   note: 'Around the internet.',
   links: {
-    github: { handle: '@MqMrMqR', href: 'https://github.com/MqMrMqR' },
-    instagram: { handle: '@_.wp1', href: 'https://www.instagram.com/_.wp1/' },
-    youtube: { handle: '@MqMr', href: 'https://www.youtube.com/@MqMr' },
-    x: { handle: '@mqmrmqr', href: 'https://x.com/mqmrmqr' },
-    discord: { handle: 'Discord', href: 'https://discord.com/users/1367578118830817420' }
+    github: { handle: 'GitHub', href: 'https://github.com/', hidden: true },
+    instagram: { handle: 'Instagram', href: 'https://www.instagram.com/', hidden: true },
+    youtube: { handle: 'YouTube', href: 'https://www.youtube.com/', hidden: true },
+    x: { handle: 'X', href: 'https://x.com/', hidden: true },
+    discord: { handle: 'Discord', href: 'https://discord.com/', hidden: true }
   }
 };
 
@@ -32,7 +32,7 @@ function field(value, label, maxLength) {
   return value.trim();
 }
 
-export function validateProfile(data) {
+export function validateProfile(data, publicView = false) {
   const profile = {
     name: field(data?.name, 'Name', 32),
     handle: field(data?.handle, 'Display handle', 24),
@@ -46,6 +46,10 @@ export function validateProfile(data) {
   }
   for (const [key, platform] of Object.entries(platforms)) {
     const link = data.links?.[key];
+    if (!link && publicView) {
+      profile.links[key] = { hidden: true };
+      continue;
+    }
     let address;
     try { address = new URL(field(link?.href, platform.label + ' URL', 400)); } catch {}
     if (!address || address.protocol !== 'https:' || address.username || address.password
@@ -74,16 +78,25 @@ function readLocalProfile() {
   return { profile: validateProfile(record.profile || record), revision: record.revision || 1 };
 }
 
-export async function loadProfileRecord() {
+export async function loadProfileRecord(client) {
   if (isLocalPreview) return readLocalProfile();
-  const response = await fetch(url + '/rest/v1/profile_homepage?select=payload,revision&singleton=eq.true', {
-    headers: { apikey: publishableKey },
-    cache: 'no-store',
-    signal: AbortSignal.timeout(5500)
-  });
-  if (!response.ok) throw new Error('The profile settings could not be loaded.');
-  const [record] = await response.json();
-  return { profile: validateProfile(record?.payload || defaults), revision: record?.revision ?? null };
+  let records;
+  if (client?.loadProfile) records = await client.loadProfile();
+  else if (client) {
+    const { data, error } = await client.from('profile_homepage').select('payload,revision').eq('singleton', true);
+    if (error) throw new Error('The profile settings could not be loaded.');
+    records = data;
+  } else {
+    const response = await fetch(url + '/rest/v1/rpc/read_public_profile', {
+      headers: { apikey: publishableKey },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(5500)
+    });
+    if (!response.ok) throw new Error('The profile settings could not be loaded.');
+    records = await response.json();
+  }
+  const [record] = records;
+  return { profile: validateProfile(record?.payload || defaults, !client), revision: record?.revision ?? null };
 }
 
 export async function loadProfile() {

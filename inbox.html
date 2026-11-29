@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; img-src 'self' data: blob: https:; style-src 'self' https://accounts.google.com/gsi/style; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.8/dist/umd/supabase.js https://accounts.google.com/gsi/client; connect-src 'self' https://ebufvcuxcypoxwbvcbjg.supabase.co https://gmail.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; img-src 'self' data: blob: https:; style-src 'self' https://accounts.google.com/gsi/style; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js https://accounts.google.com/gsi/client; connect-src 'self' https://ebufvcuxcypoxwbvcbjg.supabase.co https://gmail.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#141414">
   <title>Inbox · MqR</title>
   <link rel="preconnect" href="https://ebufvcuxcypoxwbvcbjg.supabase.co" crossorigin>
-  <link rel="stylesheet" href="inbox.css?v=inbox-workspace-1">
+  <link rel="stylesheet" href="inbox.css?v=inbox-integrity-1">
 </head>
 <body>
   <section class="mailbox-gate" id="mailbox-gate" aria-labelledby="gate-title">
@@ -32,6 +32,7 @@
       <div id="accounts"></div>
       <button id="connect">Add Google account</button>
       <button id="aliases" hidden>Manage addresses</button>
+      <label class="mail-image-setting"><input type="checkbox" id="automatic-external-images"> Auto-load external images</label>
       <button id="disconnect" disabled>Disconnect account</button>
       <div class="sidebar-footer">
         <button id="sign-out">Lock inbox</button>
@@ -72,6 +73,7 @@
         </form>
         <button id="refresh" aria-label="Refresh mail">↻</button>
       </header>
+      <p id="session-notice" class="mail-empty" role="status" hidden>This device could not be remembered. You are signed in for this tab.</p>
       <p id="mail-status" role="status"></p>
       <div class="mail-split">
         <section class="message-list" aria-label="Messages">
@@ -138,7 +140,7 @@
     </dialog>
   </div>
   <script src="inbox-config.js"></script>
-  <script src="mail-core.js?v=inbox-workspace-1"></script>
-  <script type="module" src="private-inbox.js?v=inbox-workspace-1"></script>
+  <script src="mail-core.js?v=inbox-integrity-1"></script>
+  <script type="module" src="private-inbox.js?v=inbox-integrity-1"></script>
 </body>
 </html>

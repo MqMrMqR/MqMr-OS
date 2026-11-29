@@ -18,6 +18,7 @@ test('search combines visible filters, phrases, and Gmail operators', () => {
   assert.equal(matchesMailSearch(message, search), true);
   assert.equal(matchesMailSearch({ ...message, body: 'An unrelated body.' }, search), false);
   assert.throws(() => parseMailSearch('after:2026-02-30'), /valid date/);
+  assert.throws(() => parseMailSearch('a b c d e f g h i j k l m'), /12 search terms/);
 });
 
 test('plain replies keep separate quotes and a nested quote with wrapped attribution', () => {
@@ -73,29 +74,34 @@ test('domain endpoint routes indexed search and preserves formatting on send', a
   const token = 'fixture.' + Buffer.from(JSON.stringify({
     sub: owner, aal: 'aal2', amr: [{ method: 'password' }, { method: 'totp' }]
   })).toString('base64url') + '.fixture';
-  let receive, claim, stored, provider, query;
+  let receive, stored, provider, query;
+  const claims = new Map();
+  let sends = 0, failFinalize = false;
   const db = {
     auth: { getUser: async () => ({ data: { user: { id: owner, email, app_metadata: { role: 'admin' } } } }) },
     rpc: async (name, args) => {
+      if (name === 'mail_draft_secret') return { data: 'fixture-draft-secret-fixture-only' };
+      if (name === 'mail_reserve_send') {
+        if (!claims.has(args.p_id)) claims.set(args.p_id, { request_hash: args.p_hash, created_at: new Date().toISOString(), state: 'pending' });
+        return { data: claims.get(args.p_id) };
+      }
+      if (name === 'mail_finalize_send') {
+        if (failFinalize) return { error: true };
+        stored = args.p_message;
+        return {};
+      }
       query = { name, args };
       return { data: [{ id: 'fixture', sender: 'fixture@example.test', recipients: ['reader@example.test'], subject: 'Notice', body_preview: 'Sample', unread: false }] };
     },
     from: table => ({
-      select: () => ({
-        eq: () => ({
-          maybeSingle: async () => (table === 'mail_addresses' ? { data: { address: 'fixture@example.test' } } : { data: null }),
-          single: async () => ({ data: { ...claim, created_at: new Date().toISOString(), state: 'pending' } })
-        }),
-        gte: async () => ({ count: 0 })
-      }),
-      insert: async row => { claim = row; return {}; },
-      upsert: async row => { stored = row; return {}; },
-      update: () => ({ eq: async () => ({}) })
+      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { address: 'fixture@example.test' } }) }) }),
+      update: values => ({ eq: (_key, id) => ({ neq: async () => { Object.assign(claims.get(id), values); } }) })
     })
   };
   const runtime = { env: { get: () => 'fixture' }, serve: handler => { receive = handler; } };
   const request = async (_url, options) => {
     provider = JSON.parse(options.body);
+    sends++;
     return Response.json({ id: 'fixture-id' });
   };
   const source = readFileSync(new URL('../mail-domain.ts', import.meta.url), 'utf8').replace(/^import .*;\r?\n/gm, '');
@@ -112,13 +118,34 @@ test('domain endpoint routes indexed search and preserves formatting on send', a
   const html = '<p>Hello <b>Ethan</b></p>';
   assert.equal((await send({ html })).status, 200);
   assert.equal(provider.html, html);
-  assert.equal(stored.html_body, html);
-  assert.equal(stored.text_body, 'Hello Ethan');
+  assert.equal(stored.html, html);
+  assert.equal(stored.text, 'Hello Ethan');
   assert.equal((await send({})).status, 200);
   assert.equal(Object.hasOwn(provider, 'html'), false);
-  assert.equal(stored.html_body, '');
+  assert.equal(stored.html, '');
+  const files = [{ name: 'valid.bin', content: Buffer.alloc(10 * 1024 * 1024, 5).toString('base64') }];
+  assert.equal((await send({ files })).status, 200);
+  assert.equal(provider.attachments[0].content.length, files[0].content.length);
+  const reply = { idempotencyKey: crypto.randomUUID(), replyId: '<parent@example.test>', replyReferences: '<old@example.test>' };
+  failFinalize = true;
+  assert.equal((await send(reply)).status, 503);
+  assert.deepEqual(provider.headers, { 'In-Reply-To': reply.replyId, References: reply.replyReferences + ' ' + reply.replyId });
+  const count = sends;
+  failFinalize = false;
+  assert.equal((await send(reply)).status, 200);
+  assert.equal(sends, count);
   const search = await send({ action: 'list', folder: 'ARCHIVE', criteria: { terms: ['  inside body  '], unread: false, attachments: true } });
   assert.equal(search.status, 200);
   assert.deepEqual(query, { name: 'mail_search', args: { p_folder: 'ARCHIVE', p_filters: { terms: ['inside body'], unread: false, attachments: true }, p_cursor_date: null, p_cursor_id: null } });
   assert.equal((await search.json()).messages[0].subject, 'Notice');
+  const date = '2026-11-29T10:15:00.123986+00:00';
+  const next = await send({ action: 'list', cursor: { id: crypto.randomUUID(), date } });
+  assert.equal(next.status, 200);
+  assert.equal(query.args.p_cursor_date, date);
+  const key = await (await send({ action: 'draft-key' })).json();
+  assert.equal(Buffer.from(key.key, 'base64').length, 32);
+  assert.deepEqual(await (await send({ action: 'draft-key' })).json(), key);
+  assert.equal((await receive(new Request('https://example.test', {
+    method: 'POST', body: JSON.stringify({ action: 'draft-key' })
+  }))).status, 401);
 });

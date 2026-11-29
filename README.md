@@ -22,6 +22,12 @@ Open `http://127.0.0.1:8766/`. Use **Access**, keep the sample email, enter any 
 
 The release build excludes sample message data and disables local preview. **69** has no role in production authentication. The Edge Function checks the verified owner and password/TOTP claims before touching mail. A database policy restricts publishing to the same owner with both factors.
 
+### Deploy the mail and profile integrity update
+
+The migration creates a dedicated random key in Supabase Vault. Keep the `mqr_mail_draft_key_v1` secret stable and retain a secure backup. Replacing it would make drafts encrypted with the previous value unreadable. Existing local drafts are encrypted on the next successful Inbox open.
+
+Apply only the migration ending in `mail_and_profile_integrity.sql` first. It rebuilds the mail search index, so schedule it during a quiet period. Deploy `mail-domain`, `mail-ingest` and `device-sessions`, then publish the matching static build. Check that the live homepage reads from `read_public_profile`. Then apply the migration ending in `restrict_full_profile_reads.sql` to revoke access to the full profile table for non-owners. Deploy the Cloudflare Worker with the updated routes to attach the frame-protection headers. The Worker proxies non-API requests to the existing site origin.
+
 ## Enable remembered devices
 
 The optional device-session Worker serves `https://mqmr.bio/api/device-session/*` on the same origin as the site. Ordinary password and authenticator login remains available while this Worker is absent. The existing Cloudflare email Worker is independent.

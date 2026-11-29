@@ -1,12 +1,23 @@
 const siteOrigin = 'https://mqmr.bio';
 const prefix = '/api/device-session/';
 const backend = 'https://ebufvcuxcypoxwbvcbjg.supabase.co/functions/v1/device-sessions/';
+const pages = new Set(['/', '/index.html', '/inbox.html', '/editor.html', '/privacy.html']);
 
 export default {
   async fetch(request) {
     const url = new URL(request.url);
+    if (!url.pathname.startsWith(prefix)) {
+      const upstream = await fetch(request);
+      if (!pages.has(url.pathname) || (url.origin !== siteOrigin && url.origin !== 'https://www.mqmr.bio')) return upstream;
+      const response = new Response(upstream.body, upstream);
+      response.headers.append('Content-Security-Policy', "frame-ancestors 'none'");
+      response.headers.set('X-Frame-Options', 'DENY');
+      response.headers.set('X-Content-Type-Options', 'nosniff');
+      response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+      return response;
+    }
     const route = url.pathname.slice(prefix.length);
-    if (url.origin !== siteOrigin || !url.pathname.startsWith(prefix) || !/^[a-z-]+$/.test(route)) {
+    if (url.origin !== siteOrigin || !/^[a-z-]+$/.test(route)) {
       return Response.json({ error: 'Not found.' }, { status: 404 });
     }
     const headers = new Headers();

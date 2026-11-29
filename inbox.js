@@ -1,7 +1,7 @@
-import { attachmentImageType, renderMessageBody } from './mail-format.js?v=inbox-workspace-1';
-import { richComposer } from './mail-compose.js?v=inbox-workspace-1';
-import { openDrafts } from './mail-drafts.js?v=inbox-workspace-1';
-import { gmailMailQuery, hasMailSearch, matchesMailSearch, parseMailSearch } from './mail-search.js?v=inbox-workspace-1';
+import { attachmentImageType, renderMessageBody } from './mail-format.js?v=inbox-integrity-1';
+import { richComposer } from './mail-compose.js?v=inbox-integrity-1';
+import { openDrafts } from './mail-drafts.js?v=inbox-integrity-1';
+import { gmailMailQuery, hasMailSearch, matchesMailSearch, parseMailSearch } from './mail-search.js?v=inbox-integrity-1';
 
 /* Gmail tokens stay in memory and never pass through the site backend. */
 export function initializeInbox(siteBackend) {
@@ -10,7 +10,7 @@ export function initializeInbox(siteBackend) {
  const $=s=>document.querySelector(s), {header,resolveParts,mime,b64bytes}=MailCore;
  const mailbox = $('#mailbox');
  const preview = mailbox.dataset.preview === 'true';
- let previewOpened = false, lastMessageButton = null;
+  let previewOpened = false, lastMessageButton = null, disposed = false;
  const onMobile = matchMedia('(max-width: 760px)');
  const sidebar = $('.mail-sidebar');
  const drawer = $('#mobile-mailboxes');
@@ -59,7 +59,11 @@ export function initializeInbox(siteBackend) {
  const bodies = new Map();
  const listFreshness = 12000;
  const rowDates = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
- const draftStorage = openDrafts().catch(() => null);
+  const draftStorage = openDrafts(globalThis.indexedDB, {
+   preview, key: preview ? undefined : async () => (await domain('draft-key')).key
+  }).catch(() => null);
+  const draftMigration = preview ? Promise.resolve()
+   : draftStorage.then(storage => storage?.migrate()).catch(() => {});
  let current = null, folder = 'INBOX', view = null, readerTicket = 0;
  let readerMedia = null;
  let draft = null, composing = false, sending = false, closing = false;
@@ -71,7 +75,18 @@ export function initializeInbox(siteBackend) {
  function renderAccounts(){const box=$('#accounts');box.replaceChildren();accounts.forEach((account,key)=>{const button=text('button',account.email,'account-button');button.setAttribute('aria-current',String(key===current));button.onclick=()=>selectAccount(key);box.append(button);});controls();}
  function renderFolders(){const box=$('#folders');box.replaceChildren();Object.entries(folders).forEach(([id,name])=>{if(current==='domain'&&['DRAFT','SPAM'].includes(id))return;const button=text('button',name);button.setAttribute('aria-current',String(folder===id));button.onclick=()=>{if(drawer.open)drawer.close();folder=id;resetSearch();renderFolders();load();};box.append(button);});$('#mailbox-title').textContent=folders[folder];}
  function selectAccount(key){if(drawer.open)drawer.close();current=key;folder='INBOX';resetSearch();renderAccounts();renderFolders();load();}
- async function gmail(path,options={},key=current){const account=accounts.get(key);if(!account||Date.now()>=account.expires)throw Error('Mail access expired. Use Add Google account to reconnect.');const response=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/'+path,{...options,headers:{Authorization:'Bearer '+account.token,'Content-Type':'application/json',...options.headers}});if(response.status===401){account.expires=0;throw Error('Mail access expired. Reconnect this Google account.');}const data=await response.json();if(!response.ok)throw Error(data.error?.message||'Google mail request failed.');return data;}
+  async function gmail(path, options = {}, key = current) {
+   const account = accounts.get(key);
+   if (!account || Date.now() >= account.expires) throw Error('Mail access expired. Use Add Google account to reconnect.');
+   const response = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/' + path, {
+    ...options, headers: { Authorization: 'Bearer ' + account.token, 'Content-Type': 'application/json', ...options.headers }
+   });
+   if (response.status === 401) account.expires = 0;
+   const data = await response.json().catch(() => ({}));
+   if (!response.ok) throw Object.assign(Error(response.status === 401
+    ? 'Mail access expired. Reconnect this Google account.' : data.error?.message || 'Google mail request failed.'), { status: response.status });
+   return data;
+  }
  async function domain(action,data={}){const result=await siteBackend.functions.invoke('mail-domain',{body:{action,...data}});if(result.error){let detail;try{detail=await result.error.context?.json();}catch{}throw Error(detail?.error||'Domain mail is unavailable. Please check its connection.');}if(result.data?.error)throw Error(result.data.error);return result.data;}
  $('#connect').onclick=async()=>{
   if(!InboxConfig.googleClientId){status('Google mail connection is being configured. Your site sign-in is unaffected.');return;}
@@ -79,7 +94,7 @@ export function initializeInbox(siteBackend) {
   google.accounts.oauth2.initTokenClient({client_id:InboxConfig.googleClientId,scope:'https://www.googleapis.com/auth/gmail.modify',include_granted_scopes:false,error_callback:()=>status('Google connection was closed. You can try again.'),callback:async result=>{
    if(result.error){status('Google mail permission was not granted.');return;}
    if(!google.accounts.oauth2.hasGrantedAllScopes(result,'https://www.googleapis.com/auth/gmail.modify')){status('Grant Gmail access to connect this account.');return;}
-   try{const response=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/profile',{headers:{Authorization:'Bearer '+result.access_token}});const profile=await response.json();if(!response.ok)throw Error(profile.error?.message||'Google account could not connect.');forgetAccount(profile.emailAddress);accounts.set(profile.emailAddress,{email:profile.emailAddress,token:result.access_token,expires:Date.now()+Number(result.expires_in)*1000});selectAccount(profile.emailAddress);}catch(error){fail(error);}
+    try{const response=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/profile',{headers:{Authorization:'Bearer '+result.access_token}});const profile=await response.json();if(disposed)return;if(!response.ok)throw Error(profile.error?.message||'Google account could not connect.');forgetAccount(profile.emailAddress);accounts.set(profile.emailAddress,{email:profile.emailAddress,token:result.access_token,expires:Date.now()+Number(result.expires_in)*1000});selectAccount(profile.emailAddress);}catch(error){if(!disposed)fail(error);}
   }}).requestAccessToken({prompt:'select_account'});
  };
  $('#disconnect').onclick = () => {
@@ -104,7 +119,8 @@ export function initializeInbox(siteBackend) {
   rowState.setAttribute('aria-label', 'Starred');
   rowState.hidden = !message.starred;
   top.append(sender, rowState, dateLabel);
-  const subject = text('span', message.subject || '(No subject)', 'message-subject');
+   const subject = text('span', (message.localDraft && view?.folder !== 'LOCAL_DRAFTS' ? 'Draft · ' : '') +
+    (message.subject || '(No subject)'), 'message-subject');
   const teaser = text('span', (message.snippet || '').split(/\s+On\s.{0,220}?\bwrote\s*:|\n\s*>/i)[0], 'message-snippet');
   subject.dir = teaser.dir = 'auto';
   const entry = text('span', '', 'message-entry');
@@ -161,25 +177,39 @@ export function initializeInbox(siteBackend) {
      rows[position] = cached.value;
      continue;
     }
-    const message = await gmail(`messages/${messageId}?format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Subject`,
-     { signal: controller.signal }, key);
-    rows[position] = summary(message, key);
-    if (!controller.signal.aborted) remember(summaries, id, { key, value: rows[position], time: Date.now() }, 250);
+     try {
+      const message = await gmail(`messages/${messageId}?format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Subject`,
+       { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]) }, key);
+      rows[position] = summary(message, key);
+      if (!controller.signal.aborted) remember(summaries, id, { key, value: rows[position], time: Date.now() }, 250);
+     } catch (error) {
+      if (controller.signal.aborted) return;
+      if (error.status === 401) throw error;
+      request.partial = true;
+      if (cached) rows[position] = cached.value;
+     }
    }
   };
   await Promise.all(Array.from({ length: Math.min(6, ids.length) }, worker));
-  return rows;
+   return rows.filter(Boolean);
  }
+  async function searchDrafts(key, criteria) {
+   const storage = await requireDraftStorage();
+   return (await storage.list(key)).sort((a, b) => b.updatedAt - a.updatedAt)
+    .map(item => ({ id: item.id, from: item.from, to: item.to, subject: item.subject, body: item.text, snippet: item.text,
+     date: item.updatedAt, hasAttachments: item.hasAttachments, localDraft: item }))
+    .filter(item => matchesMailSearch(item, criteria));
+  }
  async function load(append = false, force = false) {
   if (!current || (append && (!view?.page || view.loading))) return;
   let cached;
   if (!append) {
    view?.controller.abort();
    const criteria = activeSearch?.criteria || { terms: [] };
-   const target = activeSearch?.scope === 'all' && folder !== 'LOCAL_DRAFTS' ? 'ALL' : folder;
+    const target = activeSearch?.scope === 'all' ? 'ALL' : folder;
    const id = cacheKey(current, target, criteria);
    const activeAccount = accounts.get(current);
-   cached = target !== 'LOCAL_DRAFTS' && (current === 'domain' || activeAccount?.expires > Date.now()) && lists.get(id);
+    cached = !activeSearch && target !== 'LOCAL_DRAFTS' && (current === 'domain' || activeAccount?.expires > Date.now()) && lists.get(id);
    view = { id, key: current, folder: target, criteria, page: cached?.page, rows: cached?.rows || [], controller: new AbortController() };
    resetReader();
    $('.message-list').scrollTop = 0;
@@ -190,6 +220,7 @@ export function initializeInbox(siteBackend) {
    status(cached && !view.rows.length ? 'No messages in this mailbox.' : '');
    if (!force && cached && Date.now() - cached.time < listFreshness) {
     $('#more').hidden = !view.page;
+     $('#more').disabled = false;
     return;
    }
   }
@@ -199,16 +230,13 @@ export function initializeInbox(siteBackend) {
   const searching = hasMailSearch(criteria);
   const page = append ? request.page : null;
   request.loading = true;
+   request.partial = false;
   $('#more').disabled = true;
   if (!cached || !request.rows.length || force) status(append ? 'Loading more…' : 'Loading mail…');
   try {
    let rows, next;
    if (targetFolder === 'LOCAL_DRAFTS') {
-    const storage = await requireDraftStorage();
-    rows = (await storage.list(key)).sort((a, b) => b.updatedAt - a.updatedAt)
-     .map(item => ({ id: item.id, from: item.from, to: item.to, subject: item.subject, body: item.text, snippet: item.text,
-      date: item.updatedAt, hasAttachments: item.hasAttachments, localDraft: item }))
-     .filter(item => matchesMailSearch(item, criteria));
+     rows = await searchDrafts(key, criteria);
    } else if (key === 'domain') {
     const result = !page && !searching && targetFolder === 'INBOX' && firstPage
      ? firstPage : await domain('list', { folder: targetFolder, criteria, cursor: page });
@@ -225,13 +253,19 @@ export function initializeInbox(siteBackend) {
     next = result.nextPageToken;
     rows = await gmailSummaries(result.messages || [], request, force);
    }
-   if (view !== request || controller.signal.aborted) return;
+    let draftSearchFailed = false;
+    if (searching && targetFolder === 'ALL' && !append) {
+     try { rows = [...await searchDrafts(key, criteria), ...rows]; }
+     catch { draftSearchFailed = true; }
+    }
+    if (view !== request || controller.signal.aborted) return;
    const existingIds = new Set(append ? request.rows.map(row => row.id) : []);
    request.rows = [...(append ? request.rows : []), ...rows.filter(row => !existingIds.has(row.id))];
    request.page = next || null;
    paintRows(request);
-   if (targetFolder !== 'LOCAL_DRAFTS') cacheList(request);
-   status(rows.length ? '' : append ? 'No more messages.' : searching ? 'No messages match these filters.'
+    if (!searching && !request.partial && targetFolder !== 'LOCAL_DRAFTS') cacheList(request);
+    status(draftSearchFailed ? 'Saved drafts could not be searched.' : request.partial ? 'Some Gmail messages could not load. Refresh to retry.'
+     : rows.length ? '' : append ? 'No more messages.' : searching ? 'No messages match these filters.'
     : targetFolder === 'LOCAL_DRAFTS' ? 'No drafts on this device.' : 'No messages in this mailbox.');
    if (preview && !previewOpened) {
     previewOpened = true;
@@ -309,7 +343,7 @@ export function initializeInbox(siteBackend) {
   return value;
  }
 
- function messageMedia(files, loadFile) {
+  function messageMedia(files, loadFile, allowRemote) {
   const urls = new Map();
   const inline = new Map();
   const deferred = [];
@@ -340,6 +374,7 @@ export function initializeInbox(siteBackend) {
    image.hidden = true;
    const unavailable = () => {
     image.hidden = true;
+    description.hidden = false;
     description.textContent = alt ? `${alt} · Image unavailable` : 'Image unavailable';
    };
    image.onload = () => { description.hidden = true; };
@@ -359,6 +394,7 @@ export function initializeInbox(siteBackend) {
   }
 
   function renderImage(source, alt) {
+    if (source.kind === 'remote' && !allowRemote) return text('span', alt || 'External image hidden', 'mail-image-frame');
    if (source.kind !== 'cid') return queueImage(alt, () => source.url);
    const file = inline.get(source.id);
    return queueImage(alt, () => file && previewUrl(file), file);
@@ -436,13 +472,15 @@ export function initializeInbox(siteBackend) {
   }
   summaries.delete(cacheKey(key, message.id));
   if (request?.key !== key) return;
+   if (('unread' in flags && request.criteria.unread !== undefined && request.criteria.unread !== flags.unread) ||
+       ('starred' in flags && (request.criteria.starred || request.folder === 'STARRED') && !flags.starred)) remove = true;
   if (remove) {
    request.rows = request.rows.filter(row => row.id !== message.id);
    paintRows(request);
   } else {
    request.rows.forEach(row => { if (row.id === message.id) Object.assign(row, flags); });
    for (const row of $('#messages').children) {
-    if (row.dataset.id !== message.id) continue;
+     if (row.dataset.id !== message.id) continue;
     if ('unread' in flags) row.classList.toggle('unread', flags.unread);
     if ('starred' in flags) {
      const star = row.querySelector('.row-star');
@@ -453,7 +491,14 @@ export function initializeInbox(siteBackend) {
   }
  }
 
- async function read(message, button) {
+  const loadedImages = new Set();
+  const externalImages = $('#automatic-external-images');
+  try { externalImages.checked = localStorage.getItem('mqr-load-external-images') === '1'; } catch {}
+  externalImages.onchange = () => {
+   try { localStorage.setItem('mqr-load-external-images', externalImages.checked ? '1' : '0'); } catch {}
+   lastMessageButton?.click();
+  };
+  async function read(message, button) {
   const context = view;
   const { key, folder: targetFolder } = context;
   const ticket = ++readerTicket;
@@ -520,7 +565,7 @@ export function initializeInbox(siteBackend) {
    });
    const changeAndRefresh = async change => {
     await modify(message.id, change, key);
-    if (view === context) updateRows(key, message, {}, true);
+     if (view === context) updateRows(key, message, {}, !change.archive || targetFolder === 'INBOX');
     else for (const [id, entry] of lists) if (entry.key === key) lists.delete(id);
     if (active()) {
      resetReader();
@@ -541,9 +586,18 @@ export function initializeInbox(siteBackend) {
     if (typeof result.data !== 'string') throw Error('This attachment is unavailable.');
     return b64bytes(result.data);
    }
-   const media = messageMedia(content.files, loadFile);
+   const imageKey = cacheKey(key, message.id);
+   const allowRemote = externalImages.checked || loadedImages.has(imageKey);
+   const media = messageMedia(content.files, loadFile, allowRemote);
    readerMedia = media;
-   renderMessageBody(body, content, media.renderImage);
+   let remoteBlocked = false;
+   renderMessageBody(body, content, (source, alt) => {
+    if (source.kind === 'remote' && !allowRemote) remoteBlocked = true;
+    return media.renderImage(source, alt);
+   });
+   if (remoteBlocked) {
+    action('Load external images', () => { loadedImages.add(imageKey); return read(message, button); });
+   }
    reader.append(body);
    const inlineFiles = media.inlineFiles(body);
    const files = text('div', '', 'file-list');
@@ -595,6 +649,7 @@ export function initializeInbox(siteBackend) {
  async function requireDraftStorage() {
   const storage = await draftStorage;
   if (!storage) throw Error('This browser could not open draft storage.');
+   await draftMigration;
   return storage;
  }
  const composerFields = () => ({
@@ -603,7 +658,7 @@ export function initializeInbox(siteBackend) {
   subject: $('#subject').value,
   ...composer.fields()
  });
- async function compose(message = null, saved = null) {
+  async function compose(message = null, saved = null) {
   if (!current || composing || sending || composeDialog.open) return;
   const account = current;
   composing = true;
@@ -624,9 +679,11 @@ export function initializeInbox(siteBackend) {
     const match = message.full.recipients.find(recipient => values.includes(recipient));
     if (match) from.value = match;
    }
-   const recipient = !message ? '' : account === 'domain' ? message.full.reply_to || message.from
-    : header(message.full, 'Reply-To') || message.from;
-   $('#to').value = saved?.to ?? (recipient.match(/<([^>]+)>/)?.[1] || recipient);
+    const outbound = message && (account === 'domain' ? message.full.direction === 'outbound'
+     : message.full.labelIds?.includes('SENT'));
+    const recipient = !message ? '' : outbound ? (message.full.recipients?.[0] || message.to || '')
+     : account === 'domain' ? message.full.reply_to || message.from : header(message.full, 'Reply-To') || message.from;
+    $('#to').value = saved?.to ?? (recipient.match(/<([^>]+)>/)?.[1] || recipient.split(',')[0].trim());
    $('#subject').value = saved?.subject ?? (message ? (/^Re:/i.test(message.subject) ? message.subject : 'Re: ' + message.subject) : '');
    composer.reset();
    if (saved) composer.restore(saved);
@@ -634,11 +691,14 @@ export function initializeInbox(siteBackend) {
    $('#attachments').value = '';
    $('#compose-status').textContent = '';
    saveStatus.textContent = saved ? 'Saved on this device.' : '';
-   const record = saved || { account, id: crypto.randomUUID(), revision: 0, filesVersion: '',
-    replyId: message && account !== 'domain' ? header(message.full, 'Message-ID') : '', threadId: message?.threadId || '' };
+    const record = saved || { account, id: crypto.randomUUID(), revision: 0, filesVersion: '',
+     replyId: !message ? '' : account === 'domain' ? message.full.message_id : header(message.full, 'Message-ID'),
+     replyReferences: !message ? '' : account === 'domain' ? message.full.mail_references : header(message.full, 'References'),
+     threadId: message?.threadId || '' };
    const initial = JSON.stringify(composerFields());
-   draft = { record, files, initial, filesVersion: record.filesVersion, sendKey: record.sendKey, sendState: record.sendState,
-    queued: saved ? JSON.stringify([initial, record.filesVersion, record.sendKey]) : '', pending: Promise.resolve(true) };
+    draft = { record, files, initial, filesVersion: record.filesVersion, sendKey: record.sendKey, sendState: record.sendState,
+     gmailDraftId: record.gmailDraftId, queued: saved ? JSON.stringify([initial, record.filesVersion, record.sendKey, record.gmailDraftId]) : '',
+     pending: Promise.resolve(true) };
    renderDraftFiles();
    composeDialog.showModal();
    if (message || saved) composer.focus();
@@ -647,23 +707,24 @@ export function initializeInbox(siteBackend) {
   finally { composing = false; }
  }
 
- function saveDraft() {
+  function saveDraft(strict = false) {
   clearTimeout(saveTimer);
   if (!draft) return Promise.resolve(true);
   const state = draft;
   const fields = composerFields();
   const plain = JSON.stringify(fields);
-  const { files, filesVersion, sendKey, sendState } = state;
-  const signature = JSON.stringify([plain, filesVersion, sendKey]);
+   const { files, filesVersion, sendKey, sendState, gmailDraftId } = state;
+   const signature = JSON.stringify([plain, filesVersion, sendKey, gmailDraftId]);
   if (signature === state.queued) return state.pending;
   if (!state.record.revision && !state.queued && plain === state.initial && !files.length && !sendKey) return state.pending;
   state.queued = signature;
   if (draft === state) saveStatus.textContent = 'Saving draft…';
   state.pending = state.pending.then(async () => {
    const storage = await requireDraftStorage();
-   const entry = { ...state.record, ...fields, filesVersion, sendKey, sendState, hasAttachments: files.length > 0, updatedAt: Date.now() };
+    const entry = { ...state.record, ...fields, filesVersion, sendKey, sendState, gmailDraftId, hasAttachments: files.length > 0, updatedAt: Date.now() };
    let stored = await storage.save(entry, filesVersion !== state.record.filesVersion ? files : undefined);
-   if (!stored) stored = await storage.save({ ...entry, id: crypto.randomUUID(), revision: 0 }, files);
+    if (!stored && !strict && !gmailDraftId) stored = await storage.save({ ...entry, id: crypto.randomUUID(), revision: 0 }, files);
+    if (!stored) throw Error('The draft changed in another tab.');
    state.record = stored;
    if (draft === state && state.queued === signature) saveStatus.textContent = 'Saved on this device.';
    return true;
@@ -673,6 +734,15 @@ export function initializeInbox(siteBackend) {
    return false;
   });
   return state.pending;
+ }
+
+ function withDraftLock(state, run) {
+  if (!navigator.locks) return run();
+  return navigator.locks.request('mqr-send:' + state.record.account + ':' + state.record.id,
+   { ifAvailable: true }, lock => {
+    if (!lock) throw Error('This draft is already being sent or discarded in another tab.');
+    return run();
+   });
  }
 
  function scheduleDraft() {
@@ -742,7 +812,21 @@ export function initializeInbox(siteBackend) {
   closing = composeForm.inert = true;
   try {
    await state.pending;
-   if (state.record.revision) await (await requireDraftStorage()).remove(state.record);
+    const removed = await withDraftLock(state, async () => {
+     if (!state.record.revision) return true;
+     const storage = await requireDraftStorage();
+     if (state.gmailDraftId) {
+      await storage.assertCurrent(state.record);
+      try { await gmail('drafts/' + encodeURIComponent(state.gmailDraftId), { method: 'DELETE' }, state.record.account); }
+      catch (error) { if (error.status !== 404) throw error; }
+     }
+     return storage.remove(state.record);
+    });
+    if (!removed) {
+     finishDraft();
+     status('The draft changed in another tab and was kept. Reopen it to review the latest version.');
+     return;
+    }
    if (draft === state) finishDraft();
   } catch { saveStatus.textContent = 'Draft could not be discarded. Try again.'; }
   finally { closing = composeForm.inert = false; }
@@ -757,7 +841,7 @@ export function initializeInbox(siteBackend) {
   if (!draft || sending || closing || !composeDialog.open) return;
 
   const state = draft;
-  const { account, replyId, threadId } = state.record;
+  const { account, replyId, replyReferences, threadId } = state.record;
   const message = composerFields();
   if (!message.text) {
    $('#compose-status').textContent = 'Write a message before sending.';
@@ -765,43 +849,64 @@ export function initializeInbox(siteBackend) {
    return;
   }
   const sendState = JSON.stringify([message, state.filesVersion]);
+   if (state.gmailDraftId && state.sendState !== sendState) {
+    $('#compose-status').textContent = 'Restore the previous message text and attachments to check the earlier send, or close this draft and review Gmail Sent.';
+    return;
+   }
   if (state.sendState !== sendState) {
    state.sendState = sendState;
    state.sendKey = crypto.randomUUID();
   }
-  const saving = saveDraft();
+  const saving = saveDraft(true);
   const controls = [...composeDialog.querySelectorAll('button, input, select, textarea')].filter(control => !control.disabled);
   sending = true;
   $('#body').contentEditable = 'false';
   controls.forEach(control => { control.disabled = true; });
   $('#compose-status').textContent = 'Sending…';
   try {
-   await saving;
-   const files = [];
-   for (const file of state.files) {
-    const bytes = new Uint8Array(await file.blob.arrayBuffer());
-    let binary = '';
-    for (let i = 0; i < bytes.length; i += 32768) binary += String.fromCharCode(...bytes.subarray(i, i + 32768));
-    files.push({ name: file.name, type: file.type, content: btoa(binary) });
-   }
-   const data = { ...message, files, idempotencyKey: state.sendKey };
-   if (account === 'domain') await domain('send', data);
-   else {
-    const raw = mime({ ...data, replyId });
-    await gmail('messages/send', {
-     method: 'POST',
-     body: JSON.stringify({ raw, ...(threadId ? { threadId } : {}) })
-    }, account);
-   }
-   let removed = true;
-   if (state.record.revision) {
-    try { removed = await (await requireDraftStorage()).remove(state.record); }
-    catch { removed = false; }
-   }
-   finishDraft();
-   for (const [cacheId, entry] of lists) if (entry.key === account) lists.delete(cacheId);
-   if (current === account && folder === 'SENT') await load(false, true);
-   status(!removed ? 'Message sent. A copy of the draft remains on this device.' : preview ? 'Sample message saved to Sent.' : 'Message sent.');
+   await withDraftLock(state, async () => {
+    if (!await saving) throw Error('Save this draft successfully before sending. Your message is still open.');
+    const storage = await requireDraftStorage();
+    await storage.assertCurrent(state.record);
+    const files = [];
+    for (const file of state.files) {
+     const bytes = new Uint8Array(await file.blob.arrayBuffer());
+     let binary = '';
+     for (let i = 0; i < bytes.length; i += 32768) binary += String.fromCharCode(...bytes.subarray(i, i + 32768));
+     files.push({ name: file.name, type: file.type, content: btoa(binary) });
+    }
+    const data = { ...message, files, idempotencyKey: state.sendKey, replyId, replyReferences };
+    if (account === 'domain') await domain('send', data);
+    else {
+     const messageId = `<${state.sendKey}@mqmr.bio>`;
+     if (!state.gmailDraftId) {
+      const raw = mime({ ...data, messageId });
+      const providerDraft = await gmail('drafts', {
+       method: 'POST', body: JSON.stringify({ message: { raw, ...(threadId ? { threadId } : {}) } })
+      }, account);
+      if (!providerDraft.id) throw Error('Gmail did not return a draft ID.');
+      state.gmailDraftId = providerDraft.id;
+      if (!await saveDraft(true)) throw Error('The Gmail draft was created. Save locally before sending it.');
+     }
+     try {
+      await gmail('drafts/send', { method: 'POST', body: JSON.stringify({ id: state.gmailDraftId }) }, account);
+     } catch (error) {
+      if (error.status !== 404) throw error;
+      const query = new URLSearchParams({ q: 'in:sent rfc822msgid:' + messageId });
+      const previous = await gmail('messages?' + query, {}, account);
+      if (!previous.messages?.length) throw Error('Gmail could not confirm the earlier send yet. Check Gmail Sent or retry the check later.');
+     }
+    }
+    let removed = true;
+    if (state.record.revision) {
+     try { removed = await storage.remove(state.record); }
+     catch { removed = false; }
+    }
+    finishDraft();
+    for (const [cacheId, entry] of lists) if (entry.key === account) lists.delete(cacheId);
+    if (current === account && folder === 'SENT') await load(false, true);
+    status(!removed ? 'Message sent. A copy of the draft remains on this device.' : preview ? 'Sample message saved to Sent.' : 'Message sent.');
+   });
   } catch (error) { $('#compose-status').textContent = error.message; }
   finally {
    sending = false;
@@ -825,4 +930,27 @@ export function initializeInbox(siteBackend) {
  if (preview) $('#disconnect').hidden = true;
  accounts.set('domain', { email: preview ? 'Sample mailbox' : 'All @mqmr.bio' });
  selectAccount('domain');
+  if (sessionStorage.getItem('mqr-remember-failed')) {
+   sessionStorage.removeItem('mqr-remember-failed');
+   const notice = $('#session-notice');
+   notice.hidden = false;
+  }
+  return () => {
+   disposed = true;
+   view?.controller.abort();
+   readerTicket++;
+   readerMedia?.dispose();
+   for (const dialog of mailbox.querySelectorAll('dialog[open]')) dialog.close();
+   draft = null;
+   accounts.clear();
+   lists.clear();
+   summaries.clear();
+   bodies.clear();
+   $('#messages').replaceChildren();
+   $('#reader').replaceChildren();
+   $('#alias-list').replaceChildren();
+   composeForm.reset();
+   composer.reset();
+   draftStorage.then(storage => storage?.close());
+  };
 }

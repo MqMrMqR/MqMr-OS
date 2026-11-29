@@ -1,4 +1,4 @@
-import { composerHtml, safeMailUrl, validOutgoingHtml } from './mail-format.js?v=inbox-workspace-1';
+import { composerHtml, safeMailUrl, validOutgoingHtml } from './mail-format.js?v=inbox-integrity-1';
 
 export function richComposer(editor, toolbar, linkPanel) {
   const urlField = linkPanel.querySelector('input');
@@ -91,6 +91,7 @@ export function richComposer(editor, toolbar, linkPanel) {
       return { text, html: text ? composerHtml(editor) : '' };
     },
     reset() {
+      selection = undefined;
       editor.replaceChildren();
       linkPanel.hidden = true;
       for (const button of toolbar.querySelectorAll('[aria-pressed]')) button.setAttribute('aria-pressed', 'false');

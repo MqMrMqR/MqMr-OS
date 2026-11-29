@@ -19,6 +19,7 @@ test('ingest accepts a signed Unicode message and preserves the inline image con
   new Function('Deno', 'createClient', 'PostalMime', stripTypeScriptTypes(source))(runtime, createClient, PostalMime);
   const raw = [
     'From: test@example.test', 'To: mqmr@mqmr.bio', `Subject: =?UTF-8?B?${core.encode('تجربة البريد')}?=`,
+    'Message-ID: <message@example.test>', 'References: <earlier@example.test>',
     'MIME-Version: 1.0', 'Content-Type: multipart/related; boundary="fixture"', '',
     '--fixture', 'Content-Type: multipart/alternative; boundary="bodies"', '',
     '--bodies', 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', core.encode('نص عربي 👋'),
@@ -40,6 +41,8 @@ test('ingest accepts a signed Unicode message and preserves the inline image con
   assert.equal(stored.text_body.trim(), 'نص عربي 👋');
   assert.equal(stored.attachments[0].data, 'aGk=');
   assert.equal(stored.attachments[0].contentId, '<photo@example.test>');
+  assert.equal(stored.message_id, '<message@example.test>');
+  assert.equal(stored.mail_references, '<earlier@example.test>');
 });
 
 test('Gmail reads referenced text while leaving named attachments for download', async () => {

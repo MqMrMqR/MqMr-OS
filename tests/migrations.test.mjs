@@ -15,6 +15,11 @@ test('fresh schema replay, owner-only writes, conflict guard and lazy attachment
       create role authenticated;
       create role service_role bypassrls;
       create schema auth;
+      create schema vault;
+      create table vault.secrets (id uuid default gen_random_uuid(), name text unique, secret text);
+      create function vault.create_secret(value text, name text, description text) returns uuid language sql as
+       $$ insert into vault.secrets(name, secret) values ($2, $1) returning id $$;
+      create view vault.decrypted_secrets as select name, secret as decrypted_secret from vault.secrets;
       create table auth.users (email text, email_confirmed_at timestamptz, raw_app_meta_data jsonb);
       create function auth.jwt() returns jsonb language sql stable as
        $$ select coalesce(nullif(current_setting('request.jwt.claims',true), ''), '{}')::jsonb $$;
@@ -46,13 +51,20 @@ test('fresh schema replay, owner-only writes, conflict guard and lazy attachment
     await assert.rejects(db.query("select * from public.mail_search('ALL','{}')"), { code: '42501' });
     await assert.rejects(db.query('select * from public.site_content'), { code: '42501' });
     await assert.rejects(db.query('select * from public.device_sessions'), { code: '42501' });
+    await assert.rejects(db.query('select public.mail_draft_secret()'), { code: '42501' });
     await db.query("update public.profile_homepage set payload=jsonb_build_object('photo', repeat('a', 24000))");
     await assert.rejects(db.query("update public.profile_homepage set payload=jsonb_build_object('photo', repeat('a', 128000))"), { code: '23514' });
-    await db.query("update public.profile_homepage set payload='{\"name\":\"New\"}'");
+    await db.query("update public.profile_homepage set payload=$1", [JSON.stringify({
+      name: 'New', links: { github: { hidden: true, href: 'https://github.com/hidden-fixture' }, x: { href: 'https://x.com/test' } }
+    })]);
     await db.exec('set role anon');
-    assert.deepEqual((await db.query('select payload from public.profile_homepage')).rows[0].payload, { name: 'New' });
+    await assert.rejects(db.query('select public.mail_draft_secret()'), { code: '42501' });
+    await assert.rejects(db.query('select payload from public.profile_homepage'), { code: '42501' });
+    assert.deepEqual((await db.query('select payload from public.read_public_profile()')).rows[0].payload,
+      { name: 'New', links: { x: { href: 'https://x.com/test' } } });
     await assert.rejects(db.query('select * from public.device_sessions'), { code: '42501' });
     await db.exec('set role service_role');
+    assert.equal((await db.query('select length(public.mail_draft_secret()) as size')).rows[0].size, 72);
     await db.query("insert into public.device_sessions(cookie_hash, credentials, label, expires_at) values (repeat('a',64),'sealed','Test browser',now()+interval '14 days')");
     assert.equal((await db.query('select label from public.device_sessions')).rows[0].label, 'Test browser');
     const detail = await db.query('select public.mail_read($1) as message', [id]);
@@ -69,6 +81,22 @@ test('fresh schema replay, owner-only writes, conflict guard and lazy attachment
     const ordered = await search({ terms: ['billing'] });
     assert.equal(ordered.length, 2);
     assert.deepEqual((await search({ terms: ['billing'] }, [ordered[0].created_at, ordered[0].id])).map(row => row.id), [ordered[1].id]);
+    await db.exec('reset role');
+    await db.query("update public.mail_messages set html_body='<style>search-hidden</style><p>visible &amp; formatted</p>' where id=$1", [id]);
+    await db.exec('set role service_role');
+    assert.deepEqual((await search({ terms: ['visible & formatted'] })).map(row => row.id), [id]);
+    assert.equal((await search({ terms: ['search-hidden'] })).length, 0);
+    const reserve = uuid => db.query("select public.mail_reserve_send($1,'sender','recipient','fixture') as claim", [uuid]);
+    const sendId = crypto.randomUUID();
+    assert.equal((await reserve(sendId)).rows[0].claim.state, 'pending');
+    const sent = { sender: 'sender', recipient: 'recipient', subject: 'Sent', text: 'Body', html: '', attachments: [] };
+    for (let i = 0; i < 2; i++) {
+      await db.query("select public.mail_finalize_send($1, 'receipt', $2)", [sendId, JSON.stringify(sent)]);
+    }
+    assert.equal((await reserve(sendId)).rows[0].claim.state, 'sent');
+    assert.equal((await db.query("select count(*)::int as count from public.mail_messages where provider_id='resend:receipt'")).rows[0].count, 1);
+    for (let i = 1; i < 30; i++) assert.equal((await reserve(crypto.randomUUID())).rows[0].claim.state, 'pending');
+    assert.deepEqual((await reserve(crypto.randomUUID())).rows[0].claim, { limited: true });
   } finally {
     await db.close();
   }

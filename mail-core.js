@@ -49,11 +49,19 @@
   const plain = await resolve(text);
   return { text: plain, html: plain ? '' : await resolve(html), files };
  }
- function mime({from,to,subject,text,html,replyId,files=[]}){
+ const messageIds = value => (String(value || '').match(/<[^<>\s@]+@[^<>\s@]+>/g) || [])
+  .filter(id => id.length <= 250).slice(-12);
+ function mime({from,to,subject,text,html,replyId,replyReferences,messageId,files=[]}){
  const boundary='mqmr_'+crypto.randomUUID();
  const alternative='mqmr_alt_'+crypto.randomUUID();
  const lines=[`From: ${clean(from)}`,`To: ${clean(to)}`,`Subject: ${subjectWords(subject)}`, 'MIME-Version: 1.0'];
- if(replyId){lines.push(`In-Reply-To: ${clean(replyId)}`,`References: ${clean(replyId)}`);}
+ const ownId = messageIds(messageId)[0];
+ const parent = messageIds(replyId)[0];
+ if(ownId)lines.push(`Message-ID: ${ownId}`);
+ if(parent) {
+  const references = [...new Set([...messageIds(replyReferences), parent])].slice(-12);
+  lines.push(`In-Reply-To: ${parent}`, `References: ${references.join('\r\n ')}`);
+ }
  lines.push(`Content-Type: multipart/mixed; boundary="${boundary}"`,'',`--${boundary}`);
  if(html)lines.push(`Content-Type: multipart/alternative; boundary="${alternative}"`,'',`--${alternative}`);
  lines.push('Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64','',wrap(encode(text)));
