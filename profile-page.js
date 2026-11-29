@@ -1,4 +1,4 @@
-import { loadProfileRecord, platforms, profileChangeKey } from './profile-content.js?v=quick';
+import { loadProfileRecord, platforms, profileChangeKey } from './profile-content.js?v=integrity-1';
 import { applyAppearance, normalizeAppearance, renderTitle, titleText } from './profile-appearance.js';
 import { cursorTrail } from './cursor-trail.js';
 
@@ -42,14 +42,20 @@ async function refreshProfile() {
     profile.order.forEach((key, index) => {
       const link = profile.links[key];
       const anchor = list.querySelector('[data-profile="' + key + '"]');
+      const row = anchor.parentElement;
+      if (list.children[index] !== row) list.insertBefore(row, list.children[index]);
+      row.hidden = link.hidden;
+      if (link.hidden) {
+        anchor.removeAttribute('href');
+        anchor.querySelector('strong').textContent = '';
+        anchor.querySelector('.profile-photo').removeAttribute('src');
+        return;
+      }
       anchor.href = link.href;
       const handle = anchor.querySelector('strong');
       handle.textContent = link.handle;
       handle.hidden = link.handle.toLowerCase() === platforms[key].label.toLowerCase();
       anchor.querySelector('.profile-photo').src = link.photo || originalPhotos[key];
-      const row = anchor.parentElement;
-      row.hidden = link.hidden;
-      if (list.children[index] !== row) list.insertBefore(row, list.children[index]);
     });
     document.querySelector('.profiles').hidden = profile.order.every(key => profile.links[key].hidden);
     revision = record.revision;
@@ -62,3 +68,4 @@ window.addEventListener('storage', event => { if (event.key === profileChangeKey
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshProfile(); });
 window.addEventListener('pageshow', event => { if (event.persisted) refreshProfile(); });
 refreshProfile();
+setInterval(() => { if (!document.hidden) refreshProfile(); }, 30000);

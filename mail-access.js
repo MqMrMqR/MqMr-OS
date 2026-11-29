@@ -1,13 +1,22 @@
-import { lockRemembered, rememberedOwnerClient } from './device-client.js?v=quick';
+import { localLockKey, lockRemembered, markLocalLock, rememberedOwnerClient } from './device-client.js?v=integrity-1';
 
 export const ownerEmail = 'mqmrpc@gmail.com';
 export const ownerId = '5922fd59-f07a-4ec9-8939-abc615b7c640';
 export const url = 'https://ebufvcuxcypoxwbvcbjg.supabase.co';
 export const publishableKey = 'sb_publishable_3UET6C2bQ5vwSE8wzTY5Tw_jt2NiAvJ';
-export const sdkUrl = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.8/dist/umd/supabase.js';
-export const sdkIntegrity = 'sha384-l7yJnh/cWKcqeTC5adHUdc5b+J4Kb2QTGRSkCQehn1YT5xEFlrgwnXOYuvrtI1F6';
+export const sdkUrl = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js';
+export const sdkIntegrity = 'sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ';
 let clientPromise;
 export const sessionStorageKey = 'mqmr-private-inbox';
+const tabLockKey = 'mqr-tab-locked';
+
+export function allowTabSession() {
+  sessionStorage.removeItem(tabLockKey);
+}
+
+export function hasTabSession() {
+  return !sessionStorage.getItem(tabLockKey) && Boolean(sessionStorage.getItem(sessionStorageKey));
+}
 
 export function mailboxClient() {
   clientPromise ??= new Promise((resolve, reject) => {
@@ -54,7 +63,7 @@ export function isOwner(user, token, requireMfa = false) {
 }
 
 export async function verifiedOwnerClient(options) {
-  if (!sessionStorage.getItem(sessionStorageKey)) {
+  if (!hasTabSession()) {
     return rememberedOwnerClient(options);
   }
   const client = await mailboxClient();
@@ -68,7 +77,24 @@ export async function verifiedOwnerClient(options) {
   return rememberedOwnerClient(options);
 }
 export async function lockOwner(client) {
-  if (!client.remembered) await lockRemembered();
-  const { error } = await client.auth.signOut({ scope: 'local' });
-  if (error) throw error;
+  sessionStorage.setItem(tabLockKey, '1');
+  markLocalLock();
+  const results = await Promise.allSettled(client.remembered ? [lockRemembered()] : [
+    lockRemembered(),
+    client.auth.signOut({ scope: 'local' }).then(({ error }) => { if (error) throw error; })
+  ]);
+  if (!client.remembered) {
+    await client.auth.stopAutoRefresh();
+    sessionStorage.removeItem(sessionStorageKey);
+  }
+  if (results.some(result => result.status === 'rejected')) throw Error('Sign-out could not be confirmed.');
+}
+
+export function onLocalLock(callback) {
+  window.addEventListener('storage', event => {
+    if (event.key !== localLockKey || !event.newValue) return;
+    sessionStorage.setItem(tabLockKey, '1');
+    sessionStorage.removeItem(sessionStorageKey);
+    callback();
+  });
 }

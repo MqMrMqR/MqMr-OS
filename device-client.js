@@ -1,9 +1,22 @@
 const api = 'api/device-session/';
 const deviceHint = 'mqr-remembered-on-this-browser';
+export const localLockKey = 'mqr-device-locked';
 let availability;
+let locallyLocked = false;
+
+export function markLocalLock() {
+  locallyLocked = true;
+  setRememberedHint(false);
+  try { localStorage.setItem(localLockKey, crypto.randomUUID()); } catch {}
+}
+
+function isLocallyLocked() {
+  try { return locallyLocked || Boolean(localStorage.getItem(localLockKey)); }
+  catch { return locallyLocked; }
+}
 
 export function hasRememberedHint() {
-  try { return localStorage.getItem(deviceHint) === '1'; } catch { return false; }
+  try { return !isLocallyLocked() && localStorage.getItem(deviceHint) === '1'; } catch { return false; }
 }
 
 function setRememberedHint(remembered) {
@@ -27,7 +40,11 @@ function request(route, { body, token, signal } = {}) {
 export function deviceSessionsAvailable() {
   availability ??= request('capability', { signal: AbortSignal.timeout(3500) })
     .then(async response => response.ok && (await response.json()).rememberDevice === true)
-    .catch(() => false);
+    .catch(() => false)
+    .then(available => {
+      if (!available) availability = undefined;
+      return available;
+    });
   return availability;
 }
 
@@ -36,17 +53,22 @@ export async function rememberDevice(session) {
     token: session.access_token, body: { refreshToken: session.refresh_token }
   });
   const remembered = response.ok && (await response.json()).remembered === true;
-  if (remembered) setRememberedHint(true);
+  if (remembered) {
+    locallyLocked = false;
+    try { localStorage.removeItem(localLockKey); } catch {}
+    setRememberedHint(true);
+  }
   return remembered;
 }
 
 export async function lockRemembered() {
-  const response = await request('lock', { body: {} });
+  const response = await request('lock', { body: {}, signal: AbortSignal.timeout(6000) });
   if (!response.ok && response.status !== 404 && response.status !== 405) throw new Error('Could not lock this device.');
   setRememberedHint(false);
 }
 
 export async function rememberedOwnerClient({ preloadInbox = false } = {}) {
+  if (isLocallyLocked()) return null;
   let initialInbox;
   if (preloadInbox) {
     const result = await request('mail', {
@@ -83,7 +105,7 @@ export async function rememberedOwnerClient({ preloadInbox = false } = {}) {
     checking = true;
     try {
       const state = await request('status', { signal: AbortSignal.timeout(8000) });
-      if (state.status === 401) lock();
+      if (state.status === 401 || state.status === 403) lock();
     } catch {
       // A transient network failure should not erase the saved session.
     } finally { checking = false; }
@@ -109,10 +131,16 @@ export async function rememberedOwnerClient({ preloadInbox = false } = {}) {
     functions: {
       async invoke(_name, { body }) {
         const result = await request('mail', { body });
-        if (result.status === 401) lock();
+        if (result.status === 401 || result.status === 403) lock();
         if (!result.ok) return { error: { context: result } };
         return { data: await result.json() };
       }
+    },
+    async loadProfile() {
+      const result = await request('profile-settings', { signal: AbortSignal.timeout(8000) });
+      if (result.status === 401) lock();
+      if (!result.ok) throw new Error('The profile settings could not be loaded.');
+      return result.json();
     },
     async saveProfile(payload, revision) {
       const result = await request('profile', { body: { payload, revision } });

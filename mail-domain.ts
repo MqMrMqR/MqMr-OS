@@ -1,6 +1,6 @@
-import { createClient } from 'npm:@supabase/supabase-js@2.49.8';
+import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 import { validOutgoingHtml } from './mail-format.js';
-import { hasMailSearch, normalizeMailSearch } from './mail-search.js';
+import { normalizeMailSearch } from './mail-search.js';
 const url=Deno.env.get('SUPABASE_URL')!, key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
 const ownerId = '5922fd59-f07a-4ec9-8939-abc615b7c640';
@@ -19,6 +19,28 @@ function usedPasswordAndTotp(token: string): boolean {
 const origins=new Set(['https://mqmr.bio','https://www.mqmr.bio','http://127.0.0.1:8765','http://localhost:8765']);
 const email=/^[^\s<>@\r\n]+@[^\s<>@\r\n]+\.[^\s<>@\r\n]+$/;
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const timestamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
+type MailSummary = {
+ id: string; sender: string; recipients: string[]; subject: string; body_preview: string;
+ unread: boolean; starred: boolean; created_at: string;
+};
+type Attachment = { name: string; content: string; type?: string };
+function messageIds(value: unknown) {
+ return typeof value === 'string' ? (value.match(/<[^<>\s@]+@[^<>\s@]+>/g) || []).filter(id => id.length <= 250).slice(-12) : [];
+}
+function validFile(value: unknown): value is Attachment {
+ if (!value || typeof value !== 'object') return false;
+ const file = value as Partial<Attachment>;
+ if (typeof file.name !== 'string' || !file.name || file.name.length > 255 || /[\r\n]/.test(file.name) ||
+     typeof file.content !== 'string' || (file.type !== undefined && typeof file.type !== 'string')) return false;
+ const data = file.content;
+ if (data.length % 4 !== 0) return false;
+ const end = data.length - (data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0);
+ for (let offset = 0; offset < end; offset += 32768) {
+  if (/[^A-Za-z0-9+/]/.test(data.slice(offset, Math.min(offset + 32768, end)))) return false;
+ }
+ return true;
+}
 const fail=(error:any)=>{if(error)throw new Error('Mail storage request failed.');};
 Deno.serve(async req=>{
  const origin=req.headers.get('origin')||'';
@@ -34,24 +56,28 @@ Deno.serve(async req=>{
  try{
   if(Number(req.headers.get('content-length')||0)>15000000)return result({error:'Message is too large'},413);
   const raw=await req.text();if(raw.length>15000000)return result({error:'Message is too large'},413);const input=JSON.parse(raw);
+  if(input.action === 'draft-key') {
+   const { data: secret, error } = await db.rpc('mail_draft_secret');
+   if (error || typeof secret !== 'string' || secret.length < 32) {
+    return result({ error: 'Draft encryption is not available.' }, 503);
+   }
+   const encoder = new TextEncoder();
+   const material = await crypto.subtle.importKey('raw', encoder.encode(secret), 'HKDF', false, ['deriveBits']);
+   const bytes = await crypto.subtle.deriveBits({
+    name: 'HKDF', hash: 'SHA-256', salt: encoder.encode(ownerId), info: encoder.encode('mqr-local-drafts-v1')
+   }, material, 256);
+   return result({ key: btoa(String.fromCharCode(...new Uint8Array(bytes))) });
+  }
   if(input.action==='addresses'){const {data,error}=await db.from('mail_addresses').select('*').order('created_at');fail(error);return result({addresses:data});}
   if(input.action==='add-address'){const name=String(input.name||'').trim().toLowerCase();if(!/^[a-z0-9][a-z0-9._+-]{0,63}$/.test(name))return result({error:'Use letters, numbers, dots, dashes, plus or underscore'},400);const {error}=await db.from('mail_addresses').insert({address:name+'@mqmr.bio'});if(error?.code==='23505')return result({error:'Address already exists'},409);fail(error);return result({ok:true});}
   if(input.action==='list'){
    const cursor=input.cursor;
-   if(cursor&&(!uuid.test(cursor.id)||!Number.isFinite(Date.parse(cursor.date))))return result({error:'Invalid cursor'},400);
+   if(cursor&&(!uuid.test(cursor.id)||!timestamp.test(cursor.date)||!Number.isFinite(Date.parse(cursor.date))))return result({error:'Invalid cursor'},400);
    const criteria=normalizeMailSearch(input.criteria??{terms:[input.search]});
-   let rows;
-   if(hasMailSearch(criteria)){
-    const {data,error}=await db.rpc('mail_search',{p_folder:input.folder||'ALL',p_filters:criteria,
-     p_cursor_date:cursor?new Date(cursor.date).toISOString():null,p_cursor_id:cursor?.id??null});
-    fail(error); rows=data||[];
-   }else{
-   let query=db.from('mail_messages').select('id,direction,sender,recipients,subject,body_preview,unread,starred,created_at').order('created_at',{ascending:false}).order('id',{ascending:false}).limit(26);
-   if(input.folder==='TRASH')query=query.eq('trash',true);else query=query.eq('trash',false);
-   if(input.folder==='SENT')query=query.eq('direction','outbound');else if(input.folder==='STARRED')query=query.eq('starred',true);else if(input.folder==='INBOX')query=query.eq('direction','inbound').eq('archived',false);
-   if(cursor){const date=new Date(cursor.date).toISOString();query=query.or(`created_at.lt.${date},and(created_at.eq.${date},id.lt.${cursor.id})`);}
-   const {data,error}=await query;fail(error);rows=data||[];
-   }
+   const {data,error}=await db.rpc('mail_search',{p_folder:input.folder||'ALL',p_filters:criteria,
+    p_cursor_date:cursor?.date??null,p_cursor_id:cursor?.id??null});
+   fail(error);
+   const rows: MailSummary[] = data || [];
    const visible=rows.slice(0,25);const last=visible.at(-1);return result({messages:visible.map(m=>({id:m.id,from:m.sender,to:m.recipients.join(', '),subject:m.subject,snippet:m.body_preview,unread:m.unread,starred:m.starred,date:m.created_at})),next:rows.length>25?{date:last!.created_at,id:last!.id}:null});
   }
   if(['read','modify','attachment'].includes(input.action)){
@@ -59,6 +85,24 @@ Deno.serve(async req=>{
    if(input.action==='read'){
     const {data,error}=await db.rpc('mail_read',{p_message_id:input.id});
     fail(error);
+    if (data?.direction === 'outbound' && !data.message_id && data.provider_id?.startsWith('resend:')) {
+     const apiKey = Deno.env.get('RESEND_API_KEY');
+     if (apiKey) {
+      try {
+       const receipt = await fetch('https://api.resend.com/emails/' + encodeURIComponent(data.provider_id.slice(7)), {
+        headers: { Authorization: 'Bearer ' + apiKey }, signal: AbortSignal.timeout(2200)
+       });
+       if (receipt.ok) {
+        const id = messageIds((await receipt.json()).message_id)[0];
+        if (id) {
+         data.message_id = id;
+         await db.from('mail_messages').update({ message_id: id }).eq('id', input.id);
+        }
+       }
+      } catch { /* Older records and send-only keys may have no retrievable Message-ID. */ }
+     }
+    }
+    if (data) delete data.provider_id;
     return data ? result(data) : result({error:'Message not found'},404);
    }
    if(input.action==='modify'){const change:Record<string,boolean>={};for(const field of ['unread','starred','trash'])if(typeof input[field]==='boolean')change[field]=input[field];if(input.archive===true)change.archived=true;const {error}=await db.from('mail_messages').update(change).eq('id',input.id);fail(error);return result({ok:true});}
@@ -74,13 +118,56 @@ Deno.serve(async req=>{
    if (typeof html !== 'string' || (html && !validOutgoingHtml(html))) return result({ error: 'Unsupported email formatting' }, 400);
    const formatted = html ? { html } : {};
    const {data:address}=await db.from('mail_addresses').select('address').eq('address',input.from).maybeSingle();if(!address)return result({error:'Create this sender address first'},400);
-   const files=Array.isArray(input.files)?input.files:[];if(files.length>20||files.reduce((n:number,f:any)=>n+String(f.content||'').length,0)>14000000||files.some((f:any)=>typeof f.name!=='string'||f.name.length>255||!/^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(f.content)))return result({error:'Invalid or oversized attachments'},400);
-   const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify({from:input.from,to:input.to,subject:input.subject,text:input.text,files,...formatted})))),b=>b.toString(16).padStart(2,'0')).join('');
-   const {data:existing}=await db.from('mail_outbox').select('*').eq('id',input.idempotencyKey).maybeSingle();if(existing&&existing.request_hash!==digest)return result({error:'Draft changed; close and create a new message'},409);if(existing?.state==='sent')return result({ok:true,id:existing.provider_id});
-   if(!existing){const {count,error}=await db.from('mail_outbox').select('*',{count:'exact',head:true}).gte('created_at',new Date(Date.now()-3600000).toISOString());fail(error);if((count||0)>=30)return result({error:'Hourly sending limit reached. Try later.'},429);const {error:insertError}=await db.from('mail_outbox').insert({id:input.idempotencyKey,sender:input.from,recipient:input.to,request_hash:digest});if(insertError&&insertError.code!=='23505')fail(insertError);}
-   const {data:claim,error:claimError}=await db.from('mail_outbox').select('*').eq('id',input.idempotencyKey).single();fail(claimError);if(claim.request_hash!==digest)return result({error:'Draft changed; create a new message'},409);if(claim.state==='sent')return result({ok:true,id:claim.provider_id});if(Date.now()-Date.parse(claim.created_at)>23*3600000)return result({error:'This send request expired. Check Sent before creating a new message.'},409);
-   const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json','Idempotency-Key':'mqmr-'+input.idempotencyKey},body:JSON.stringify({from:input.from,to:[input.to],subject:input.subject,text:input.text,...formatted,attachments:files.map((f:any)=>({filename:f.name,content:f.content}))})});const sent=await response.json();if(!response.ok){await db.from('mail_outbox').update({state:'failed'}).eq('id',input.idempotencyKey);const knownErrors=new Set(['validation_error','missing_api_key','invalid_api_key','restricted_api_key','suspended_api_key','invalid_permission','daily_quota_exceeded','monthly_quota_exceeded','rate_limit_exceeded','invalid_attachment','invalid_idempotent_request','application_error','service_unavailable']);const code=knownErrors.has(sent?.name)?sent.name:'provider_error';return result({error:`Resend rejected this message (HTTP ${response.status}; ${code}). Check the sending key, verified sender and limits.`},502);}
-   const {error:saveError}=await db.from('mail_messages').upsert({provider_id:'resend:'+sent.id,direction:'outbound',sender:input.from,recipients:[input.to],subject:input.subject,text_body:input.text,html_body:html,unread:false,attachments:files.map((f:any,i:number)=>({id:String(i),name:f.name,data:f.content,type:f.type}))},{onConflict:'provider_id'});fail(saveError);await db.from('mail_outbox').update({state:'sent',provider_id:sent.id}).eq('id',input.idempotencyKey);return result({ok:true,id:sent.id});
+   const files: unknown[] = Array.isArray(input.files) ? input.files : [];
+   if (files.length > 20 || !files.every(validFile) ||
+       files.reduce((size, file) => size + file.content.length, 0) > 14000000) {
+    return result({ error: 'Invalid or oversized attachments' }, 400);
+   }
+   const parent = messageIds(input.replyId)[0];
+   const references = parent ? [...new Set([...messageIds(input.replyReferences), parent])].slice(-12).join(' ') : '';
+   const threading = parent ? { headers: { 'In-Reply-To': parent, References: references } } : {};
+   const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',
+    new TextEncoder().encode(JSON.stringify({ from: input.from, to: input.to, subject: input.subject, text: input.text,
+     files, ...formatted, ...threading })))), byte => byte.toString(16).padStart(2, '0')).join('');
+   const { data: claim, error: claimError } = await db.rpc('mail_reserve_send', {
+    p_id: input.idempotencyKey, p_sender: input.from, p_recipient: input.to, p_hash: digest
+   });
+   fail(claimError);
+   if (claim.limited) return result({ error: 'Hourly sending limit reached. Try later.' }, 429);
+   if (claim.request_hash !== digest) return result({ error: 'The draft changed. Check the original send before starting a new one.' }, 409);
+   if (claim.state === 'sent') return result({ ok: true, id: claim.provider_id });
+   let providerId = claim.provider_id;
+   if (!providerId) {
+    if (Date.now() - Date.parse(claim.created_at) > 23 * 3600000) {
+     return result({ error: 'This send request expired. Check Sent and the delivery logs before sending again.' }, 409);
+    }
+    const response = await fetch('https://api.resend.com/emails', {
+     method: 'POST', headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json',
+      'Idempotency-Key': 'mqmr-' + input.idempotencyKey },
+     body: JSON.stringify({ from: input.from, to: [input.to], subject: input.subject, text: input.text, ...formatted, ...threading,
+      attachments: files.map(file => ({ filename: file.name, content: file.content })) }),
+     signal: AbortSignal.timeout(18000)
+    });
+    const sent = await response.json().catch(() => ({}));
+    if (!response.ok) {
+     if ([400, 401, 403, 422].includes(response.status)) {
+      await db.from('mail_outbox').update({ state: 'failed' }).eq('id', input.idempotencyKey).is('provider_id', null).neq('state', 'sent');
+     }
+     return result({ error: `Resend could not confirm the send (HTTP ${response.status}). Retry this same draft.` }, 502);
+    }
+    if (typeof sent.id !== 'string' || !sent.id) return result({ error: 'Resend returned an incomplete receipt. Retry this same draft.' }, 502);
+    providerId = sent.id;
+    // Persist the receipt first so the Sent copy can be repaired even after the provider's retry window.
+    await db.from('mail_outbox').update({ provider_id: providerId }).eq('id', input.idempotencyKey).neq('state', 'sent');
+   }
+   const { error: saveError } = await db.rpc('mail_finalize_send', {
+    p_id: input.idempotencyKey, p_provider_id: providerId,
+    p_message: { sender: input.from, recipient: input.to, subject: input.subject, text: input.text, html,
+     mail_references: references || null,
+     attachments: files.map((file, index) => ({ id: String(index), name: file.name, data: file.content, type: file.type })) }
+   });
+   if (saveError) return result({ error: 'Resend accepted this message. Retry this same draft to finish saving it in Sent.' }, 503);
+   return result({ ok: true, id: providerId });
   }
   return result({error:'Unknown mail action'},400);
  }catch{return result({error:'Mail request failed. Please retry.'},500);}

@@ -83,6 +83,14 @@ test('same-origin proxy rejects redirects without forwarding their destination',
   assert.equal(result.headers.get('location'), null);
 });
 
+test('private pages receive frame protections without replacing the origin CSP', async () => {
+  globalThis.fetch = async () => new Response('page fixture', { headers: { 'Content-Security-Policy': "base-uri 'none'" } });
+  const result = await proxy.fetch(new Request('https://mqmr.bio/inbox.html?fixture=1'));
+  assert.equal(await result.text(), 'page fixture');
+  assert.equal(result.headers.get('x-frame-options'), 'DENY');
+  assert.equal(result.headers.get('content-security-policy'), "base-uri 'none', frame-ancestors 'none'");
+});
+
 test('remembered devices require MFA, encrypt tokens, proxy authorized mail, and revoke access', async () => {
   const rows = new Map();
   const ownerToken = accessToken();

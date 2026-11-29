@@ -1,10 +1,16 @@
-import { isOwner, lockOwner, verifiedOwnerClient } from './mail-access.js?v=quick';
+import { isOwner, lockOwner, onLocalLock, verifiedOwnerClient } from './mail-access.js?v=integrity-1';
 import { isLocalPreview } from './preview-mode.js';
 
 const mailbox = document.querySelector('#mailbox');
 const gate = document.querySelector('#mailbox-gate');
 const gateStatus = document.querySelector('#gate-status');
 const redirect = () => location.replace('index.html?access=1');
+let locking = false;
+let disposeInbox;
+function hideInbox() {
+  mailbox.hidden = true;
+  disposeInbox?.();
+}
 
 window.addEventListener('pagehide', () => { mailbox.hidden = true; });
 window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
@@ -17,19 +23,20 @@ async function unlock() {
   try {
     if (isLocalPreview && sessionStorage.getItem('mqmr-inbox-preview') !== '1') return redirect();
     const clientRequest = isLocalPreview
-      ? import('./preview-inbox.js?v=inbox-workspace-1').then(({ previewMailbox }) => previewMailbox())
+      ? import('./preview-inbox.js?v=inbox-integrity-1').then(({ previewMailbox }) => previewMailbox())
       : verifiedOwnerClient({ preloadInbox: true });
-    const [client, { initializeInbox }] = await Promise.all([clientRequest, import('./inbox.js?v=inbox-workspace-1')]);
+    const [client, { initializeInbox }] = await Promise.all([clientRequest, import('./inbox.js?v=inbox-integrity-1')]);
     if (!client) return redirect();
     if (isLocalPreview) {
       mailbox.dataset.preview = 'true';
       document.querySelector('#preview-label').hidden = false;
       document.querySelector('#connect').hidden = true;
     } else {
+      onLocalLock(() => { hideInbox(); redirect(); });
       client.auth.onAuthStateChange((_event, session) => {
         if (!isOwner(session?.user, session?.access_token, true)) {
-          mailbox.hidden = true;
-          redirect();
+          hideInbox();
+          if (!locking) redirect();
         }
       });
     }
@@ -37,18 +44,23 @@ async function unlock() {
     document.querySelector('#sign-out').addEventListener('click', async event => {
       const button = event.currentTarget;
       button.disabled = true;
+      locking = true;
+      hideInbox();
+      gate.hidden = false;
+      gateStatus.textContent = 'Inbox locked. Ending the session…';
       try {
         if (isLocalPreview) sessionStorage.removeItem('mqmr-inbox-preview');
         else await lockOwner(client);
-        mailbox.hidden = true;
         redirect();
       } catch {
-        document.querySelector('#mail-status').textContent = 'Could not sign out. Try again.';
-        button.disabled = false;
+        const retry = document.createElement('button');
+        retry.textContent = 'Retry ending the session';
+        retry.onclick = () => { button.disabled = false; button.click(); };
+        gateStatus.replaceChildren('Inbox locked on this page. The server could not confirm sign-out. ', retry);
       }
     });
 
-    initializeInbox(client);
+    disposeInbox = initializeInbox(client);
     mailbox.hidden = false;
     gate.hidden = true;
 

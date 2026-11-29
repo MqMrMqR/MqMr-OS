@@ -1,6 +1,6 @@
 import { isLocalPreview } from './preview-mode.js';
-import { deviceSessionsAvailable, hasRememberedHint, rememberDevice, rememberedOwnerClient } from './device-client.js?v=quick';
-import { isOwner, mailboxClient, sessionStorageKey } from './mail-access.js?v=quick';
+import { deviceSessionsAvailable, hasRememberedHint, rememberDevice, rememberedOwnerClient } from './device-client.js?v=integrity-1';
+import { allowTabSession, hasTabSession, isOwner, mailboxClient, sessionStorageKey } from './mail-access.js?v=integrity-1';
 
 if (window.self !== window.top) throw new Error('Open MqR directly to sign in.');
 
@@ -24,6 +24,7 @@ let accessOpening = 0;
 
 function openAccess(forEditor) {
   if (dialog.open || busy) return;
+  password.autocomplete = isLocalPreview ? 'off' : 'current-password';
   editor = forEditor;
   $('#access-title').textContent = editor ? 'Private server' : 'Private inbox';
   $('#password-label').textContent = editor ? 'Server password' : 'Password';
@@ -31,7 +32,6 @@ function openAccess(forEditor) {
   $('#email-field').hidden = isLocalPreview && editor;
   email.required = !$('#email-field').hidden;
   email.value = isLocalPreview && !editor ? 'viewer@example.test' : '';
-  password.autocomplete = isLocalPreview ? 'off' : 'current-password';
   hint.hidden = !isLocalPreview || editor;
   hint.textContent = hint.hidden ? '' : 'Use a sample password to open the inbox preview.';
   if (!isLocalPreview) {
@@ -80,7 +80,7 @@ async function cancelPendingLogin() {
 async function openPrivate(forEditor) {
   if (dialog.open || busy) return;
   const next = forEditor ? 'editor.html' : 'inbox.html';
-  if (!isLocalPreview && (hasRememberedHint() || sessionStorage.getItem(sessionStorageKey))) {
+  if (!isLocalPreview && (hasRememberedHint() || hasTabSession())) {
     location.assign(next);
     return;
   }
@@ -228,13 +228,13 @@ verification.addEventListener('submit', async event => {
     if ($('#remember-device').checked) {
       const remembered = await rememberDevice(data).catch(() => false);
       if (!remembered) {
-        $('#remember-device').checked = false;
-        status.textContent = 'Could not remember this device. Enter another code to continue for this tab.';
-        return;
+        sessionStorage.setItem('mqr-remember-failed', '1');
+      } else {
+        await client.auth.stopAutoRefresh();
+        sessionStorage.removeItem(sessionStorageKey);
       }
-      await client.auth.stopAutoRefresh();
-      sessionStorage.removeItem(sessionStorageKey);
     }
+    allowTabSession();
     client = null;
     location.assign(destination());
   } catch {

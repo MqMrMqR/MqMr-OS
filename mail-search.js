@@ -35,7 +35,7 @@ export function parseMailSearch(query, values = {}) {
     else if (key === 'has' && flag === 'attachment') options.attachments = true;
     else if (key === 'is' && flag === 'starred') options.starred = true;
     else if (key === 'is' && ['read', 'unread'].includes(flag)) options.unread = flag === 'unread';
-    else options.terms.push(key ? `${key}:${term}` : term);
+    else if (term.trim()) options.terms.push(key ? `${key}:${term}` : term);
   }
   for (const field of fields) if (values[field]) options[field] = values[field];
   for (const flag of ['attachments', 'starred']) if (values[flag]) options[flag] = true;
@@ -49,6 +49,8 @@ export function parseMailSearch(query, values = {}) {
     options[field] = local.toISOString();
   }
   if (options.after && options.before && options.after >= options.before) throw Error('The end date must be after the start date.');
+  if (new Set(options.terms).size > 12) throw Error('Use up to 12 search terms or quoted phrases.');
+  if (options.terms.some(term => term.length > 200)) throw Error('Use at most 200 characters per search term.');
   return normalizeMailSearch(options);
 }
 

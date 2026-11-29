@@ -1,7 +1,7 @@
 import { isLocalPreview } from './preview-mode.js';
-import { isOwner, lockOwner, verifiedOwnerClient } from './mail-access.js?v=quick';
-import { loadProfileRecord, platforms, profileChangeKey, saveProfile } from './profile-content.js?v=quick';
-import { manageDevices } from './device-client.js?v=quick';
+import { isOwner, lockOwner, onLocalLock, verifiedOwnerClient } from './mail-access.js?v=integrity-1';
+import { loadProfileRecord, platforms, profileChangeKey, saveProfile } from './profile-content.js?v=integrity-1';
+import { manageDevices } from './device-client.js?v=integrity-1';
 import { appearanceLimits, applyAppearance, colorGroups, normalizeAppearance, renderTitle, socialColorLabels } from './profile-appearance.js';
 import { cursorTrail } from './cursor-trail.js';
 import { presetPalette, presetTextKeys, themePresets } from './profile-themes.js?v=color-studies';
@@ -14,6 +14,7 @@ const reload = $('#reload-profile');
 const focusDestination = () => location.replace('index.html?connect=1');
 let editClient;
 let revision = null, dirty = false, saving = false;
+let locking = false;
 const existingPhotos = { x: 'x', github: 'mqmr', instagram: 'instagram', youtube: 'youtube', discord: 'youtube' };
 let dragged = null, photoReads = 0;
 const themePreview = $('#theme-preview');
@@ -152,19 +153,18 @@ async function init() {
     if (isLocalPreview) {
       if (sessionStorage.getItem('mqmr-editor-preview') !== '1') return focusDestination();
     } else {
-      const profileRequest = loadProfileRecord().catch(error => ({ error }));
       editClient = await verifiedOwnerClient();
       if (!editClient) return focusDestination();
+      onLocalLock(() => { form.hidden = true; setDirty(false); focusDestination(); });
       editClient.auth.onAuthStateChange((_event, session) => {
-        if (!isOwner(session?.user, session?.access_token, true)) {
+        if (!locking && !isOwner(session?.user, session?.access_token, true)) {
           editClient = null;
           form.hidden = true;
           focusDestination();
         }
       });
-      const record = await profileRequest;
-      if (!editClient) return;
-      if (record.error) throw record.error;
+      const record = await loadProfileRecord(editClient);
+      if (!editClient || locking) return;
       showEditor(record);
       manageDevices(editClient);
       return;
@@ -178,7 +178,7 @@ async function init() {
 }
 
 async function loadEditor() {
-  showEditor(await loadProfileRecord());
+  showEditor(await loadProfileRecord(editClient));
 }
 
 function showEditor(record) {
@@ -203,7 +203,10 @@ function showEditor(record) {
     lock.hidden = false;
     reload.hidden = true;
     setDirty(false);
-    status.textContent = isLocalPreview ? 'Edits are saved on this device.' : 'Changes appear on the public profile.';
+    const rememberFailed = sessionStorage.getItem('mqr-remember-failed');
+    sessionStorage.removeItem('mqr-remember-failed');
+    status.textContent = rememberFailed ? 'This device could not be remembered. You are signed in for this tab.'
+      : isLocalPreview ? 'Edits are saved on this device.' : 'Changes appear on the public profile.';
 }
 
 function updatePreview(animate = false) {
@@ -455,10 +458,22 @@ form.addEventListener('submit', async event => {
 
 lock.addEventListener('click', async () => {
   if (saving || (dirty && !confirm('Lock the editor and discard the unsaved changes?'))) return;
+  form.hidden = true;
+  $('#devices-panel').hidden = true;
+  reload.hidden = true;
+  lock.disabled = true;
+  locking = true;
+  setDirty(false);
+  status.textContent = 'Editor locked. Ending the session…';
   if (isLocalPreview) sessionStorage.removeItem('mqmr-editor-preview');
   else {
     try { await lockOwner(editClient); }
-    catch { status.textContent = 'Could not lock the editor. Try again.'; return; }
+    catch {
+      status.textContent = 'Editor locked on this page. The server could not confirm sign-out.';
+      lock.textContent = 'Retry sign-out';
+      lock.disabled = false;
+      return;
+    }
   }
   form.hidden = true;
   setDirty(false);

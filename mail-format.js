@@ -182,8 +182,11 @@ function renderPlain(parent, parts) {
   }
 }
 
-function rebuild(nodes, target, mode, depth = 0, inAnchor = false, renderImage) {
-  if (depth > 60) return;
+function rebuild(nodes, target, mode, depth = 0, inAnchor = false, renderImage, limits = { truncated: false }) {
+  if (depth > 60) {
+    limits.truncated = true;
+    return;
+  }
   for (const node of nodes) {
     if (node.nodeType === 3) {
       if (mode === 'reader' && !inAnchor) inlineText(target, node.data);
@@ -199,7 +202,7 @@ function rebuild(nodes, target, mode, depth = 0, inAnchor = false, renderImage) 
     }
     if (skippedTags.has(tag)) continue;
     if (mode === 'reader' && (tag === 'blockquote' || (node.classList.contains('gmail_quote') && !node.querySelector('blockquote')))) {
-      rebuild(node.childNodes, quoteCard(target), mode, depth + 1, false, renderImage);
+      rebuild(node.childNodes, quoteCard(target), mode, depth + 1, false, renderImage, limits);
       continue;
     }
     if (tag === 'a') {
@@ -211,11 +214,11 @@ function rebuild(nodes, target, mode, depth = 0, inAnchor = false, renderImage) 
         if (mode !== 'reader' || (renderImage && node.querySelector('img'))) {
           anchor.href = href;
           anchor.replaceChildren();
-          rebuild(node.childNodes, anchor, mode, depth + 1, true, renderImage);
+          rebuild(node.childNodes, anchor, mode, depth + 1, true, renderImage, limits);
           if (mode === 'reader' && !anchor.textContent.trim() && !anchor.querySelector('.mail-image-frame')) anchor.textContent = new URL(href).hostname || href;
         }
         target.append(anchor);
-      } else rebuild(node.childNodes, target, mode, depth + 1, inAnchor, renderImage);
+      } else rebuild(node.childNodes, target, mode, depth + 1, inAnchor, renderImage, limits);
       continue;
     }
     const wrapped = basicTags.has(tag) ? tag : mode === 'reader' && ['table','tr','td','section','center','article'].includes(tag) ? 'div' : '';
@@ -224,18 +227,31 @@ function rebuild(nodes, target, mode, depth = 0, inAnchor = false, renderImage) 
       parent = document.createElement(wrapped);
       target.append(parent);
     }
-    rebuild(node.childNodes, parent, mode, depth + 1, inAnchor || tag === 'pre' || tag === 'code', renderImage);
+    rebuild(node.childNodes, parent, mode, depth + 1, inAnchor || tag === 'pre' || tag === 'code', renderImage, limits);
   }
 }
 
 export function renderMessageBody(target, { text, html }, renderImage) {
   if (html) {
     const content = document.createDocumentFragment();
-    rebuild(htmlNodes(html), content, 'reader', 0, false, renderImage);
+    const limits = { truncated: html.length > 1500000 };
+    rebuild(htmlNodes(html), content, 'reader', 0, false, renderImage, limits);
     if (content.textContent.trim() || content.querySelector('.mail-image-frame')) {
       const hasTextQuotes = /^\s*>/m.test(text || '');
       if (!hasTextQuotes || content.querySelector('.mail-quote, .mail-image-frame')) {
         target.append(content);
+        if (limits.truncated) {
+          const warning = document.createElement('p');
+          warning.textContent = 'Some HTML content exceeded the display limit.';
+          if (text) {
+            const details = document.createElement('details');
+            const summary = document.createElement('summary');
+            summary.textContent = 'Read the plain-text version';
+            details.append(summary);
+            renderPlain(details, quoteParts(text));
+            target.append(warning, details);
+          } else target.append(warning);
+        }
         return;
       }
     }
