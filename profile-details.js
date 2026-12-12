@@ -1,0 +1,124 @@
+export function bindProfileDetails(root, { preview = false } = {}) {
+  const surface = root.querySelector('.preview-surface') || root;
+  const signature = root.querySelector('.profile-signature');
+  const clock = root.querySelector('.profile-clock');
+  const list = root.querySelector('.profile-list');
+  const note = root.querySelector('.profile-note-reveal');
+  const avatar = root.querySelector('.profile-avatar');
+  const portrait = avatar.querySelector('img');
+  const originalPhoto = portrait.src;
+  const finePointer = matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
+  let clock24Hour = false;
+  let timeTimer;
+  let command = '';
+  let lastKey = 0;
+  let displayName = '';
+
+  function updateTime() {
+    clearTimeout(timeTimer);
+    const now = new Date();
+    clock.textContent = 'LA ' + new Intl.DateTimeFormat(undefined, {
+      timeZone: 'America/Los_Angeles',
+      hour: 'numeric',
+      minute: '2-digit',
+      hourCycle: clock24Hour ? 'h23' : 'h12'
+    }).format(now);
+    timeTimer = setTimeout(updateTime, 60000 - now.getTime() % 60000);
+  }
+
+  function accountPhotos() {
+    const sources = [...list.querySelectorAll('li:not([hidden]) .profile-photo[src]')].map(image => image.src);
+    return [...new Set([originalPhoto, ...sources])];
+  }
+
+  list.addEventListener('click', async event => {
+    const button = event.target.closest('.profile-copy');
+    if (!button) return;
+    try {
+      await navigator.clipboard.writeText(button.dataset.username);
+      button.textContent = '✓';
+      button.setAttribute('aria-label', 'Discord username copied');
+    } catch {
+      button.textContent = '!';
+      button.setAttribute('aria-label', 'Could not copy Discord username. Click to retry.');
+    }
+  });
+
+  clock.addEventListener('click', () => {
+    clock24Hour = !clock24Hour;
+    updateTime();
+  });
+
+  avatar.addEventListener('click', () => {
+    const photos = accountPhotos();
+    portrait.src = photos[(photos.indexOf(portrait.src) + 1) % photos.length];
+  });
+
+  surface.addEventListener('pointermove', event => {
+    if (!finePointer.matches || event.pointerType !== 'mouse') return;
+    const box = surface.getBoundingClientRect();
+    surface.style.setProperty('--profile-x', (event.clientX - box.left) + 'px');
+    surface.style.setProperty('--profile-y', (event.clientY - box.top) + 'px');
+    surface.setAttribute('data-profile-pointer', '');
+  }, { passive: true });
+  surface.addEventListener('pointerleave', () => surface.removeAttribute('data-profile-pointer'));
+
+  for (const button of root.querySelectorAll('.masthead-actions > *')) {
+    button.addEventListener('pointerleave', () => {
+      button.style.removeProperty('--profile-shift-x');
+      button.style.removeProperty('--profile-shift-y');
+    });
+    button.addEventListener('pointermove', event => {
+      if (!finePointer.matches || event.pointerType !== 'mouse') return;
+      const box = button.getBoundingClientRect();
+      const offset = (point, edge, size) => Math.max(-3, Math.min(3, (point - edge - size / 2) * .12)) + 'px';
+      button.style.setProperty('--profile-shift-x', offset(event.clientX, box.left, box.width));
+      button.style.setProperty('--profile-shift-y', offset(event.clientY, box.top, box.height));
+    }, { passive: true });
+  }
+
+  if (preview) surface.tabIndex = 0;
+  (preview ? root : document).addEventListener('keydown', event => {
+    if (event.ctrlKey || event.altKey || event.metaKey || event.repeat || event.key.length !== 1 ||
+        event.target.closest('input, textarea, select, [contenteditable], dialog')) return;
+    if (Date.now() - lastKey > 1200) command = '';
+    lastKey = Date.now();
+    command = (command + event.key.toLowerCase()).slice(-5);
+    if (command !== 'about') return;
+    note.textContent = '// You found ' + displayName + '’s hidden note.';
+    note.hidden = false;
+    command = '';
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) updateTime();
+  });
+  updateTime();
+
+  return name => {
+    const discord = list.querySelector('[data-profile="discord"]');
+    const row = discord?.parentElement;
+    const username = discord?.querySelector('strong:not([hidden])')?.textContent.trim();
+    let copy = row?.querySelector('.profile-copy');
+    if (username && !row.hidden) {
+      if (!copy) {
+        copy = document.createElement('button');
+        copy.type = 'button';
+        copy.className = 'profile-copy';
+        row.append(copy);
+      }
+      if (copy.dataset.username !== username) {
+        copy.dataset.username = username;
+        copy.textContent = '⧉';
+        copy.setAttribute('aria-label', 'Copy Discord username');
+        copy.title = 'Copy Discord username';
+      }
+    } else {
+      copy?.remove();
+    }
+    const photos = accountPhotos();
+    avatar.disabled = photos.length < 2;
+    if (!photos.includes(portrait.src)) portrait.src = originalPhoto;
+    displayName = name;
+    signature.textContent = '© ' + name + ' ' + new Date().getFullYear();
+  };
+}

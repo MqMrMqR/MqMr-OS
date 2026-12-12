@@ -90,3 +90,9 @@ test('the profile theme clamps spacing and delay, filters colors and keeps platf
   assert.equal(theme.social.discord.accent, '#abcdef');
   assert.notEqual(theme.social.discord.icon, theme.social.github.icon);
 });
+
+test('legacy design experiments do not override the current homepage design or its saved colors', () => {
+  const appearance = normalizeAppearance({ astra: { grain: true, compactNav: false }, colors: { 'alias-text': '#112233' } });
+  assert.equal(Object.hasOwn(appearance, 'astra'), false);
+  assert.equal(appearance.colors['alias-text'], '#112233');
+});

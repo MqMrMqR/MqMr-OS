@@ -7,8 +7,8 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Admin Panel · MqR</title>
   <link rel="preconnect" href="https://ebufvcuxcypoxwbvcbjg.supabase.co" crossorigin>
-  <link rel="stylesheet" href="profile.css?v=color-studies">
-  <script type="module" src="editor.js?v=integrity-1"></script>
+  <link rel="stylesheet" href="profile.css?v=profile-2">
+  <script type="module" src="editor.js?v=profile-2"></script>
 </head>
 <body>
   <div class="site editor-site">
@@ -68,16 +68,21 @@
             </div>
             <section class="appearance-preview" aria-label="Live preview">
               <div class="preview-tools"><span>Live preview</span>
+                <label class="check-row"><input id="phone-preview-toggle" type="checkbox"> Phone</label>
                 <button class="connect-button" id="replay-title" type="button">Replay typing</button>
               </div>
-              <div class="preview-frame" id="theme-preview">
+              <div class="preview-frame profile-design" id="theme-preview">
                 <div class="preview-surface">
                   <canvas class="cursor-trail" id="preview-trail" aria-hidden="true" hidden></canvas>
-                  <div class="masthead preview-nav" aria-hidden="true">
-                    <span class="wordmark">MqR</span>
+                  <div class="masthead preview-nav">
+                    <span class="wordmark"><span>Mq</span><span class="wordmark-ending"><span>R</span><span aria-hidden="true">Mr</span></span></span>
                     <span class="masthead-actions"><span class="connect-button">Connect</span><span class="access-button">Access</span></span>
                   </div>
                   <div class="intro preview-intro">
+
+                    <button type="button" class="profile-avatar" aria-label="Show next account photo" disabled>
+                      <img class="portrait" src="profiles/youtube.webp" alt="" width="76" height="76">
+                    </button>
                     <h2 class="profile-title" id="edit-title-preview"></h2>
                     <p><span class="comment-marker" aria-hidden="true">// </span><span id="preview-note"></span></p>
                   </div>
@@ -85,6 +90,11 @@
                     <h2>Social profiles</h2>
                     <ul class="profile-list" id="preview-accounts"></ul>
                   </div>
+                  <footer class="profile-footer">
+                    <span class="profile-signature"></span>
+                    <button type="button" class="profile-clock" title="Switch Los Angeles time format"></button>
+                  </footer>
+                  <p class="profile-note-reveal" role="status" hidden></p>
                 </div>
               </div>
             </section>
