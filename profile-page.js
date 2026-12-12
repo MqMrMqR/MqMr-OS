@@ -10,7 +10,10 @@ const title = document.querySelector('#name');
 const setTrail = cursorTrail(site, document.querySelector('#cursor-trail'));
 let rendered;
 let revision;
-let request = 0;
+let loading = false;
+let retryTimer;
+const loadError = document.querySelector('.profile-load-error');
+const retryButton = loadError.querySelector('button');
 const list = document.querySelector('.profile-list');
 const originalPhotos = Object.fromEntries([...list.querySelectorAll('[data-profile]')]
   .map(anchor => [anchor.dataset.profile, anchor.querySelector('.profile-photo').getAttribute('src')]));
@@ -30,11 +33,15 @@ const fallback = setTimeout(() => {
   showTitle({ name: 'Ethan', handle: 'MqMr', appearance });
 }, 390);
 
-async function refreshProfile() {
-  const ticket = ++request;
+async function refreshProfile(retry = true) {
+  if (loading) return;
+  clearTimeout(retryTimer);
+  loading = true;
+  retryButton.disabled = true;
   try {
     const record = await loadProfileRecord();
-    if (ticket !== request || revision === record.revision) return;
+    loadError.hidden = true;
+    if (revision === record.revision) return;
     const { profile } = record;
     clearTimeout(fallback);
     applyAppearance(document.body, profile.appearance);
@@ -64,10 +71,18 @@ async function refreshProfile() {
     updateProfileDetails(profile.name);
     revision = record.revision;
   } catch {
-    // The existing profile remains visible during backend downtime.
+    if (revision === undefined) {
+      if (retry) retryTimer = setTimeout(() => refreshProfile(false), 600);
+      else loadError.hidden = false;
+    }
+  } finally {
+    loading = false;
+    retryButton.disabled = false;
   }
 }
 
+retryButton.addEventListener('click', () => refreshProfile());
+window.addEventListener('online', () => refreshProfile());
 window.addEventListener('storage', event => { if (event.key === profileChangeKey) refreshProfile(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshProfile(); });
 window.addEventListener('pageshow', event => { if (event.persisted) refreshProfile(); });

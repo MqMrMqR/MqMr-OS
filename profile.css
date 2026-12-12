@@ -133,6 +133,9 @@ button:disabled { cursor: wait; opacity: .65; }
 .intro p { margin: 0; color: var(--intro-text); font: 400 1.1rem/1.5 var(--mono); }
 .comment-marker { color: var(--comment-text); }
 .profiles h2 { margin: 0 0 12px; color: var(--social-title); font: 500 1rem/1.4 var(--mono); }
+.profile-load-error { color: var(--muted); font-size: .9rem; }
+.profile-load-error p { margin: 0 0 .4rem; }
+.profile-load-error button { border: 1px solid var(--line); }
 .profile-list { list-style: none; padding: 0; margin: 0; border-bottom: 1px solid var(--line); }
 .profile-list li { border-top: 1px solid var(--line); }
 .profile {
