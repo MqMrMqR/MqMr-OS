@@ -3,7 +3,7 @@ import { isOwner, lockOwner, onLocalLock, verifiedOwnerClient } from './mail-acc
 import { loadProfileRecord, platforms, profileChangeKey, saveProfile } from './profile-content.js?v=profile-2';
 import { manageDevices } from './device-client.js?v=integrity-1';
 import { appearanceLimits, applyAppearance, colorGroups, normalizeAppearance, renderTitle, socialColorLabels } from './profile-appearance.js?v=profile-2';
-import { bindProfileDetails } from './profile-details.js?v=profile-2';
+import { bindProfileDetails } from './profile-details.js?v=pointer-idle-1';
 import { cursorTrail } from './cursor-trail.js';
 import { presetPalette, presetTextKeys, themePresets } from './profile-themes.js?v=color-studies';
 

@@ -1,6 +1,6 @@
 import { loadProfileRecord, platforms, profileChangeKey } from './profile-content.js?v=profile-2';
 import { applyAppearance, normalizeAppearance, renderTitle, titleText } from './profile-appearance.js?v=profile-2';
-import { bindProfileDetails } from './profile-details.js?v=profile-2';
+import { bindProfileDetails } from './profile-details.js?v=pointer-idle-1';
 import { cursorTrail } from './cursor-trail.js';
 
 const site = document.querySelector('.profile-home');

@@ -10,6 +10,7 @@ export function bindProfileDetails(root, { preview = false } = {}) {
   const finePointer = matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
   let clock24Hour = false;
   let timeTimer;
+  let pointerIdleTimer;
   let command = '';
   let lastKey = 0;
   let displayName = '';
@@ -54,14 +55,23 @@ export function bindProfileDetails(root, { preview = false } = {}) {
     portrait.src = photos[(photos.indexOf(portrait.src) + 1) % photos.length];
   });
 
+  function hidePointerEffects() {
+    clearTimeout(pointerIdleTimer);
+    surface.removeAttribute('data-profile-pointer');
+  }
+
   surface.addEventListener('pointermove', event => {
     if (!finePointer.matches || event.pointerType !== 'mouse') return;
     const box = surface.getBoundingClientRect();
     surface.style.setProperty('--profile-x', (event.clientX - box.left) + 'px');
     surface.style.setProperty('--profile-y', (event.clientY - box.top) + 'px');
     surface.setAttribute('data-profile-pointer', '');
+    clearTimeout(pointerIdleTimer);
+    pointerIdleTimer = setTimeout(hidePointerEffects, 850);
   }, { passive: true });
-  surface.addEventListener('pointerleave', () => surface.removeAttribute('data-profile-pointer'));
+  surface.addEventListener('pointerleave', hidePointerEffects);
+  window.addEventListener('blur', hidePointerEffects);
+  finePointer.addEventListener('change', hidePointerEffects);
 
   for (const button of root.querySelectorAll('.masthead-actions > *')) {
     button.addEventListener('pointerleave', () => {
@@ -90,7 +100,8 @@ export function bindProfileDetails(root, { preview = false } = {}) {
     command = '';
   });
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) updateTime();
+    if (document.hidden) hidePointerEffects();
+    else updateTime();
   });
   updateTime();
 
