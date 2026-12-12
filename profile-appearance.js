@@ -166,10 +166,11 @@ export function renderTitle(element, profile, animate) {
     if (next < timeline.length) {
       titleTimers.set(element, setTimeout(reveal, Math.ceil(timeline[next].time - elapsed)));
     } else {
+      active.classList.add('title-caret-finish');
       titleTimers.set(element, setTimeout(() => {
-        active.classList.remove('title-active');
+        active.classList.remove('title-active', 'title-caret-finish');
         titleTimers.delete(element);
-      }, 260));
+      }, 840));
     }
   }
   titleTimers.set(element, setTimeout(reveal, timeline[0].time));

@@ -1,8 +1,9 @@
 import { isLocalPreview } from './preview-mode.js';
 import { isOwner, lockOwner, onLocalLock, verifiedOwnerClient } from './mail-access.js?v=integrity-1';
-import { loadProfileRecord, platforms, profileChangeKey, saveProfile } from './profile-content.js?v=integrity-1';
+import { loadProfileRecord, platforms, profileChangeKey, saveProfile } from './profile-content.js?v=profile-2';
 import { manageDevices } from './device-client.js?v=integrity-1';
-import { appearanceLimits, applyAppearance, colorGroups, normalizeAppearance, renderTitle, socialColorLabels } from './profile-appearance.js';
+import { appearanceLimits, applyAppearance, colorGroups, normalizeAppearance, renderTitle, socialColorLabels } from './profile-appearance.js?v=profile-2';
+import { bindProfileDetails } from './profile-details.js?v=profile-2';
 import { cursorTrail } from './cursor-trail.js';
 import { presetPalette, presetTextKeys, themePresets } from './profile-themes.js?v=color-studies';
 
@@ -19,6 +20,11 @@ const existingPhotos = { x: 'x', github: 'mqmr', instagram: 'instagram', youtube
 let dragged = null, photoReads = 0;
 const themePreview = $('#theme-preview');
 const previewTrail = cursorTrail(themePreview, $('#preview-trail'));
+const updateProfileDetails = bindProfileDetails(themePreview, { preview: true });
+$('#phone-preview-toggle').oninput = event => {
+  themePreview.classList.toggle('phone-preview', event.target.checked);
+};
+
 const sliders = {
   endingDelay: { input: $('#edit-ending-delay'), output: $('#ending-delay-value'), format: value => value + ' ms' },
   wordSpacing: { input: $('#edit-word-spacing'), output: $('#word-spacing-value'), format: value => (value / 100).toFixed(2) + ' em' },
@@ -249,6 +255,7 @@ function updatePreview(animate = false) {
   }));
   applyAppearance(themePreview, appearance);
   previewTrail(appearance);
+  updateProfileDetails($('#edit-name').value);
 }
 
 function updatePresetSelection(appearance) {
@@ -395,7 +402,7 @@ function accountRow(key, link) {
 }
 
 form.addEventListener('input', event => {
-  if (event.target === scope) return;
+  if (event.target === scope || event.target.id === 'phone-preview-toggle') return;
   updatePreview();
   setDirty(true);
   if (!saving) status.textContent = 'Unsaved changes.';

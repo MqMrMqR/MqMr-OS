@@ -1,8 +1,11 @@
-import { loadProfileRecord, platforms, profileChangeKey } from './profile-content.js?v=integrity-1';
-import { applyAppearance, normalizeAppearance, renderTitle, titleText } from './profile-appearance.js';
+import { loadProfileRecord, platforms, profileChangeKey } from './profile-content.js?v=profile-2';
+import { applyAppearance, normalizeAppearance, renderTitle, titleText } from './profile-appearance.js?v=profile-2';
+import { bindProfileDetails } from './profile-details.js?v=profile-2';
 import { cursorTrail } from './cursor-trail.js';
 
 const site = document.querySelector('.profile-home');
+const updateProfileDetails = bindProfileDetails(site);
+updateProfileDetails('Ethan');
 const title = document.querySelector('#name');
 const setTrail = cursorTrail(site, document.querySelector('#cursor-trail'));
 let rendered;
@@ -58,6 +61,7 @@ async function refreshProfile() {
       anchor.querySelector('.profile-photo').src = link.photo || originalPhotos[key];
     });
     document.querySelector('.profiles').hidden = profile.order.every(key => profile.links[key].hidden);
+    updateProfileDetails(profile.name);
     revision = record.revision;
   } catch {
     // The existing profile remains visible during backend downtime.

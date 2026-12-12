@@ -9,15 +9,15 @@
   <title>Ethan {MqMr};</title>
   <link rel="icon" href="profiles/mqmr.webp" type="image/webp">
   <link rel="preconnect" href="https://ebufvcuxcypoxwbvcbjg.supabase.co" crossorigin>
-  <link rel="stylesheet" href="profile.css?v=quick">
+  <link rel="stylesheet" href="profile.css?v=profile-2">
   <script type="module" src="access.js?v=integrity-1"></script>
-  <script type="module" src="profile-page.js?v=integrity-1"></script>
+  <script type="module" src="profile-page.js?v=profile-2"></script>
 </head>
-<body>
+<body class="profile-design">
   <div class="site profile-home">
     <canvas id="cursor-trail" class="cursor-trail" aria-hidden="true" hidden></canvas>
     <header class="masthead">
-      <a class="wordmark" href="./">MqR</a>
+      <a class="wordmark" href="./" aria-label="MqR"><span>Mq</span><span class="wordmark-ending"><span>R</span><span aria-hidden="true">Mr</span></span></a>
       <div class="masthead-actions">
         <button class="connect-button" type="button" id="open-connect">Connect</button>
         <button class="access-button" type="button" id="open-access">Access</button>
@@ -26,7 +26,10 @@
 
     <main class="layout">
       <section class="intro" aria-labelledby="name">
-        <img class="portrait" src="profiles/youtube.webp" alt="" width="76" height="76">
+
+        <button type="button" class="profile-avatar" aria-label="Show next account photo" disabled>
+          <img class="portrait" src="profiles/youtube.webp" alt="" width="76" height="76">
+        </button>
         <h1 id="name" class="profile-title"><span class="name-text">Ethan</span><span class="title-gap"> </span><span class="name-alias"><span class="name-brace">{</span><span class="name-handle">MqMr</span><span class="name-brace">}</span><span class="name-ending">;</span></span></h1>
         <p><span class="comment-marker" aria-hidden="true">// </span><span id="profile-note">Around the internet.</span></p>
       </section>
@@ -34,29 +37,34 @@
       <section class="profiles" aria-labelledby="profiles-title" hidden>
         <h2 id="profiles-title">Social profiles</h2>
         <ul class="profile-list">
-          <li hidden><a class="profile" data-profile="github">
+          <li hidden><a class="profile" target="_blank" rel="noopener noreferrer" data-profile="github">
             <img class="profile-photo" src="profiles/mqmr.webp" alt="" width="44" height="44">
             <span><strong></strong><small><i class="platform-logo logo-github" aria-hidden="true"></i>GitHub</small></span>
           </a></li>
-          <li hidden><a class="profile" data-profile="instagram">
+          <li hidden><a class="profile" target="_blank" rel="noopener noreferrer" data-profile="instagram">
             <img class="profile-photo" src="profiles/instagram.webp" alt="" width="44" height="44">
             <span><strong></strong><small><i class="platform-logo logo-instagram" aria-hidden="true"></i>Instagram</small></span>
           </a></li>
-          <li hidden><a class="profile" data-profile="youtube">
+          <li hidden><a class="profile" target="_blank" rel="noopener noreferrer" data-profile="youtube">
             <img class="profile-photo" src="profiles/youtube.webp" alt="" width="44" height="44">
             <span><strong></strong><small><i class="platform-logo logo-youtube" aria-hidden="true"></i>YouTube</small></span>
           </a></li>
-          <li hidden><a class="profile" data-profile="x">
+          <li hidden><a class="profile" target="_blank" rel="noopener noreferrer" data-profile="x">
             <img class="profile-photo" src="profiles/x.webp" alt="" width="44" height="44">
             <span><strong></strong><small><i class="platform-logo logo-x" aria-hidden="true"></i>X</small></span>
           </a></li>
-          <li hidden><a class="profile" data-profile="discord">
+          <li hidden><a class="profile" target="_blank" rel="noopener noreferrer" data-profile="discord">
             <img class="profile-photo" src="profiles/youtube.webp" alt="" width="44" height="44">
             <span><strong></strong><small><i class="platform-logo logo-discord" aria-hidden="true"></i>Discord</small></span>
           </a></li>
         </ul>
       </section>
     </main>
+    <footer class="profile-footer">
+      <span class="profile-signature"></span>
+      <button type="button" class="profile-clock" title="Switch Los Angeles time format"></button>
+    </footer>
+    <p class="profile-note-reveal" role="status" hidden></p>
   </div>
 
   <dialog id="access" aria-labelledby="access-title">
