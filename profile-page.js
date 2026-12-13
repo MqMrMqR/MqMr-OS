@@ -1,6 +1,6 @@
 import { loadProfileRecord, platforms, profileChangeKey } from './profile-content.js?v=profile-2';
 import { applyAppearance, normalizeAppearance, renderTitle, titleText } from './profile-appearance.js?v=profile-2';
-import { bindProfileDetails } from './profile-details.js?v=pointer-idle-1';
+import { bindProfileDetails } from './profile-details.js?v=dec-2';
 import { cursorTrail } from './cursor-trail.js';
 
 const site = document.querySelector('.profile-home');
@@ -8,7 +8,37 @@ const updateProfileDetails = bindProfileDetails(site);
 updateProfileDetails('Ethan');
 const title = document.querySelector('#name');
 const setTrail = cursorTrail(site, document.querySelector('#cursor-trail'));
-let rendered;
+let rendered, currentProfile, erasing = false;
+const motion = matchMedia('(prefers-reduced-motion: no-preference)');
+function replay() {
+  if (!motion.matches || erasing || !currentProfile || title.querySelector('.title-pending') || !getSelection().isCollapsed) return;
+  const initial = currentProfile;
+  const letters = [...title.querySelectorAll('.title-character')];
+  erasing = true;
+  const erase = () => {
+    if (initial !== currentProfile || !letters.length || !motion.matches) {
+      erasing = false;
+      renderTitle(title, currentProfile, motion.matches);
+      return;
+    }
+    const char = letters.pop();
+    char.classList.remove('title-active', 'title-caret-finish');
+    char.classList.add('title-pending');
+    letters.at(-1)?.classList.add('title-active');
+    setTimeout(erase, Math.min(38, 560 / (letters.length || 1)));
+  };
+  erase();
+}
+title.addEventListener('click', replay);
+title.addEventListener('keydown', event => {
+  if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); replay(); }
+});
+function replayAccess() {
+  title.tabIndex = motion.matches ? 0 : -1;
+  title.title = motion.matches ? 'Replay typing' : '';
+}
+motion.addEventListener('change', replayAccess);
+replayAccess();
 let revision;
 let loading = false;
 let retryTimer;
@@ -19,6 +49,7 @@ const originalPhotos = Object.fromEntries([...list.querySelectorAll('[data-profi
   .map(anchor => [anchor.dataset.profile, anchor.querySelector('.profile-photo').getAttribute('src')]));
 
 function showTitle(profile) {
+  currentProfile = profile;
   const text = titleText(profile);
   const { ending: { delay } } = profile.appearance;
   if (rendered?.text === text && rendered.delay === delay) return;
@@ -88,3 +119,14 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) refr
 window.addEventListener('pageshow', event => { if (event.persisted) refreshProfile(); });
 refreshProfile();
 setInterval(() => { if (!document.hidden) refreshProfile(); }, 30000);
+
+if (location.hostname === 'mqmr.bio' && !/^\?(access|connect)=1/.test(location.search)) {
+  const count = () => {
+    if (document.visibilityState !== 'visible') return;
+    document.removeEventListener('visibilitychange', count);
+    fetch('/api/device-session/view', { method: 'POST', credentials: 'omit', referrerPolicy: 'same-origin',
+      headers: { 'Content-Type': 'application/json' }, body: '{}', keepalive: true }).catch(() => {});
+  };
+  document.addEventListener('visibilitychange', count);
+  count();
+}

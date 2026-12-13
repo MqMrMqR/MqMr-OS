@@ -217,7 +217,7 @@ test('remembered devices require MFA, encrypt tokens, proxy authorized mail, and
   assert.equal(rows.size, 0);
 });
 
-test('Connect scopes lists and signed links to each guest, separately from MFA administration', async () => {
+test('Connect scopes lists and transfers to each guest, separately from MFA administration', async () => {
   const ids = [crypto.randomUUID(), crypto.randomUUID()];
   const folders = new Map(ids.map(id => [id, []]));
   const sessions = new Map();
@@ -228,22 +228,26 @@ test('Connect scopes lists and signed links to each guest, separately from MFA a
       return { data: { signedUrl: 'https://storage.example.test/' + path } };
     },
     async list(id) { return { data: folders.get(id) }; },
-    async createSignedUrl(path, seconds) {
-      assert.equal(seconds, 60);
+    async download(path) {
       const [id, key] = path.split('/');
       if (!folders.get(id)?.some(item => item.name === key)) return { error: true };
-      return { data: { signedUrl: 'https://storage.example.test/' + path + '?token=fixture' } };
+      return { data: new Blob([id]) };
     }
   };
   const client = {
     storage: { from: () => storage, getBucket: async () => ({ data: { public: false } }) },
     rpc(name, args) {
+      if (name === 'connect_claim') return { data: sessions.get(args.p_session) === args.p_id };
       assert.equal(name, 'connect_login');
       const id = ids[Number(args.p_email[0])];
       sessions.set(args.p_hash, id);
       return { data: true };
     },
-    from() {
+    from(table) {
+      if (table === 'connect_files') return {
+        insert() { return { data: true }; }, select() { return this; }, eq() { return this; },
+        in() { return { data: [] }; }, maybeSingle() { return { data: null }; }
+      };
       const query = {};
       return {
         select() { return this; },
@@ -275,11 +279,11 @@ test('Connect scopes lists and signed links to each guest, separately from MFA a
     const other = ids[1 - i];
     const { files } = await (await hit({ op: 'list', token, id: other })).json();
     assert.deepEqual(files.map(f => f.name), ['ملف ' + i + '.txt']);
-    const { url } = await (await hit({ op: 'download', key: files[0].key, token })).json();
-    assert.equal(new URL(url).searchParams.get('download'), files[0].name);
-    assert.equal((await hit({ op: 'download', key: folders.get(other)[0].name, token, id: other })).status, 404);
-    assert.equal((await hit({ op: 'download', key: '../' + other + '/file', token })).status, 400);
-    for (const op of ['upload', 'accounts', 'remove', 'toggle', 'reset']) {
+    assert.equal(await (await hit({ op: 'transfer', key: files[0].key, token })).text(), ids[i]);
+    assert.equal((await hit({ op: 'download', key: files[0].key, token })).status, 400);
+    assert.equal((await hit({ op: 'transfer', key: folders.get(other)[0].name, token, id: other })).status, 404);
+    assert.equal((await hit({ op: 'transfer', key: '../' + other + '/file', token })).status, 400);
+    for (const op of ['upload', 'accounts', 'remove', 'toggle', 'reset', 'share', 'file-policy', 'account-policy', 'traffic']) {
       assert.equal((await hit({ op, token, id: other })).status, 400);
     }
   }

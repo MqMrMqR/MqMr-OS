@@ -30,3 +30,49 @@
   .guest-row button { flex: 1 auto; }
   .file-list button { padding-inline: .55rem; }
 }
+
+#traffic { margin-top: 2.5rem; padding-top: 2rem; border-top: 1px solid var(--line); }
+#traffic h2 { color: var(--yellow); font-size: 1.2rem; }
+.traffic-range { display: flex; background: var(--nav-surface); padding: 3px; border-radius: 12px; }
+.traffic-range button { color: var(--muted); border: none; background: none; padding: .65rem .85rem; border-radius: 9px; font: .87rem var(--mono); }
+.traffic-range [aria-pressed=true] { color: #151217; background: var(--purple); }
+.traffic-stats { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: center; margin: 1.4rem 0; }
+.traffic-stats strong { display: block; font: 600 1.8rem var(--mono); }
+.traffic-stats span, #traffic-axis { color: var(--muted); font-size: .85rem; }
+.traffic-stats button { margin-inline-start: auto; }
+#traffic-label { font: .85rem var(--mono); color: var(--alias-text); }
+#traffic-plot { display: flex; height: 11rem; align-items: stretch; border-bottom: 1px solid #48454d;
+  background: repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px 25%); }
+#traffic-plot button { display: flex; flex: 1 1 0; justify-content: center; align-items: end; border: 0; background: transparent; padding: 0; min-width: 0; }
+#traffic-plot button span { background: #a68add; border-radius: 4px 4px 0 0; width: min(74%, 3.5rem); min-height: 2px; }
+#traffic-plot button[data-active] { background: #ffffff08; }
+#traffic-plot button[data-active] span { background: var(--alias-text); }
+#traffic-axis { display: flex; justify-content: space-between; padding-top: .5rem; }
+progress { width: 100%; height: .5rem; display: block; margin: .6rem 0; accent-color: var(--alias-text); }
+#connect-panel #drop-files { flex-basis: 100%; border: 1px dashed #574f66; padding: 1rem; border-radius: .65rem; cursor: pointer; }
+#drop-files.dragging, #drop-files:hover { background: #c5a5f10b; outline: 1px solid var(--purple); }
+#guest-upload, .limits, .per-file form { align-items: end; }
+#connect-panel .share-check { display: flex; align-items: center; gap: .55rem; min-height: 44px; }
+#connect-panel .share-check input { display: inline; width: 1rem; min-height: auto; height: 1rem; margin: 0; accent-color: var(--purple); }
+.file-list li:not(.file-note) { display: grid; grid-template-columns: auto minmax(0,1fr) auto; }
+.file-list .type-icon { display: grid; position: relative; place-items: end center; width: 2.35rem; height: 2.85rem;
+  color: var(--purple); background: color-mix(in srgb,currentColor 8%,transparent); border: 1px solid currentColor;
+  border-radius: 5px; font: 700 .71rem var(--mono); padding-bottom: .45rem; }
+.type-icon::before { position: absolute; top: 0; right: 0; content: ''; width: .65rem; height: .65rem; border-left: 1px solid; border-bottom: 1px solid; border-bottom-left-radius: .18rem; }
+.type-icon[data-kind=archive],.type-icon[data-kind=audio] { color: var(--yellow); }
+.type-icon[data-kind=image],.type-icon[data-kind=code] { color: var(--name-text); }
+.type-icon[data-kind=sheet],.type-icon[data-kind=video] { color: var(--alias-text); }
+.type-icon[data-kind=document] { color: #f7a8a1; }
+.per-file { grid-column: 2/-1; min-width: 0; }
+.per-file summary, .history summary { font: .85rem/1.7 var(--mono); color: var(--muted); cursor: pointer; }
+.per-file summary:hover, .history summary:hover { color: var(--purple); }
+#downloads-log { padding-left: 1.3rem; overflow-wrap: anywhere; font-size: .9rem; color: var(--muted); }
+#downloads-log li { margin-bottom: .55rem; }
+#sharing { border-left: 2px solid var(--purple); padding: .8rem; }
+@media(max-width: 36rem) {
+  .file-list li:not(.file-note) { gap: .55rem; }
+  .per-file { grid-column: 1/-1; }
+  .traffic-stats { gap: .75rem; }
+  .traffic-stats button { margin-left: 0; }
+  #traffic-axis { font-size: .75rem; }
+}

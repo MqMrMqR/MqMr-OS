@@ -333,7 +333,7 @@ label.check-row input[type="checkbox"] { width: 1rem; height: 1rem; min-height: 
   backdrop-filter: blur(8px);
 }
 .profile-design .wordmark { font-size: 1.05em; }
-.profile-design .access-button::after { content: '↗' / ''; margin-inline-start: .35em; }
+.profile-design:not(.stealth) .masthead-actions .access-button::after { content: '↗' / ''; margin-inline-start: .35em; }
 .profile-design .masthead-actions > * { transition-duration: 220ms; }
 
 .profile-design ::selection { background: var(--focus-color); color: var(--panel); }
@@ -352,7 +352,7 @@ label.check-row input[type="checkbox"] { width: 1rem; height: 1rem; min-height: 
 .profile-design .preview-surface { border-color: color-mix(in srgb, var(--frame-line) 52%, transparent); }
 .profile-design .cursor-trail { opacity: .5; }
 
-:is(.profile-home, .preview-surface)::after {
+:is(.profile-home, .preview-surface, .stealth)::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -364,12 +364,12 @@ label.check-row input[type="checkbox"] { width: 1rem; height: 1rem; min-height: 
   background: var(--profile-light, none), var(--profile-dots, none);
   mask-image: radial-gradient(ellipse 230px 180px at var(--profile-x) var(--profile-y), black, transparent);
 }
-:is(.profile-home, .preview-surface)[data-profile-pointer]::after {
+:is(.profile-home, .preview-surface, .stealth)[data-profile-pointer]::after {
   opacity: 1;
   transition-duration: 100ms;
 }
-:is(.profile-home, .preview-surface) { --profile-light: radial-gradient(circle at var(--profile-x) var(--profile-y), color-mix(in srgb, var(--focus-color) 11%, transparent), transparent 260px); }
-:is(.profile-home, .preview-surface) { --profile-dots: radial-gradient(circle, color-mix(in srgb, var(--focus-color) 31%, transparent) .75px, transparent 1px) 0 0 / 16px 16px; }
+:is(.profile-home, .preview-surface, .stealth) { --profile-light: radial-gradient(circle at var(--profile-x) var(--profile-y), color-mix(in srgb, var(--focus-color) 11%, transparent), transparent 260px); }
+:is(.profile-home, .preview-surface, .stealth) { --profile-dots: radial-gradient(circle, color-mix(in srgb, var(--focus-color) 31%, transparent) .75px, transparent 1px) 0 0 / 16px 16px; }
 
 .profile-avatar { display: block; padding: 0; background: none; border: 0; border-radius: 18px; }
 .profile-footer { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: 0 clamp(1rem, 4vw, 3rem) 1rem; color: var(--intro-text); font: .8rem/1.5 var(--mono); }
@@ -416,16 +416,16 @@ body.profile-design { --frame: clamp(8px, 2.1vw, 10px); }
   @keyframes profile-caret { 0%, 100% { opacity: 1; } 48% { opacity: 0; } }
 }
 @media (prefers-reduced-motion: reduce) {
-  :is(.profile-home, .preview-surface)::after { display: none; }
+  :is(.profile-home, .preview-surface, .stealth)::after { display: none; }
 }
 
-.profile-list li:has(> .profile-copy) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-}
+.profile-list li:has(> .profile-copy) { position: relative; }
+.profile-list li:has(> .profile-copy) .profile::after { margin-inline-start: 3rem; }
 .profile-copy {
-  margin-inline: .25rem;
+  position: absolute;
+  inset-inline-end: 1.85rem;
+  top: 50%;
+  transform: translateY(-50%);
   min-inline-size: 2.75rem;
   min-block-size: 2.75rem;
   color: var(--focus-color);
@@ -436,3 +436,31 @@ body.profile-design { --frame: clamp(8px, 2.1vw, 10px); }
 .profile-copy:hover { background: color-mix(in srgb, var(--focus-color) 10%, transparent); }
 
 .profile-avatar:disabled { cursor: default; opacity: 1; }
+
+.stealth { position: relative; isolation: isolate; }
+.profile-avatar { position: relative; }
+.portrait-overlay { position: absolute; inset: 0; pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  #name { cursor: pointer; }
+  .profile-design .masthead-actions > * { position: relative; }
+  .profile-design .masthead-actions > *::before {
+    content: ''; position: absolute; inset: -1px; padding: 1.5px; border-radius: inherit;
+    background: radial-gradient(56px circle at var(--edge-x) var(--edge-y), var(--focus-color), transparent);
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    pointer-events: none; opacity: 0; transition: opacity .22s;
+  }
+  .profile-design .masthead-actions > :hover::before { opacity: .85; }
+}
+@media (max-height: 850px) {
+  .profile-home .layout { padding-block: clamp(1rem, calc(24vh - 154px), 3.5rem); }
+}
+@media (max-width: 48rem) {
+  .profile-home .layout { row-gap: clamp(1rem, 3.5vh, 2rem); padding-block: 1.25rem; }
+  .profile-design .profile-home .profile { padding-block: .65rem; }
+  .profile-home .intro p { font-size: 1rem; }
+}
+@media (max-width: 48rem) and (max-height: 760px) {
+  .profile-design .profile-home .profile { padding-block: .45rem; }
+  .profile-home .layout { padding-block: .8rem; row-gap: 1rem; }
+}

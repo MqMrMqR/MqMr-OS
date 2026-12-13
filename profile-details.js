@@ -7,10 +7,9 @@ export function bindProfileDetails(root, { preview = false } = {}) {
   const avatar = root.querySelector('.profile-avatar');
   const portrait = avatar.querySelector('img');
   const originalPhoto = portrait.src;
-  const finePointer = matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
   let clock24Hour = false;
   let timeTimer;
-  let pointerIdleTimer;
+  let copyTimer, photoIndex = 0;
   let command = '';
   let lastKey = 0;
   let displayName = '';
@@ -35,6 +34,7 @@ export function bindProfileDetails(root, { preview = false } = {}) {
   list.addEventListener('click', async event => {
     const button = event.target.closest('.profile-copy');
     if (!button) return;
+    clearTimeout(copyTimer);
     try {
       await navigator.clipboard.writeText(button.dataset.username);
       button.textContent = '✓';
@@ -43,6 +43,10 @@ export function bindProfileDetails(root, { preview = false } = {}) {
       button.textContent = '!';
       button.setAttribute('aria-label', 'Could not copy Discord username. Click to retry.');
     }
+    copyTimer = setTimeout(() => {
+      button.textContent = '⧉';
+      button.setAttribute('aria-label', 'Copy Discord username');
+    }, 1500);
   });
 
   clock.addEventListener('click', () => {
@@ -50,42 +54,23 @@ export function bindProfileDetails(root, { preview = false } = {}) {
     updateTime();
   });
 
-  avatar.addEventListener('click', () => {
+  avatar.addEventListener('click', async () => {
     const photos = accountPhotos();
-    portrait.src = photos[(photos.indexOf(portrait.src) + 1) % photos.length];
+    const next = new Image();
+    const turn = ++photoIndex;
+    next.src = photos[(photos.indexOf(portrait.src) + 1) % photos.length];
+    try { await next.decode(); } catch { return; }
+    if (turn !== photoIndex || !accountPhotos().includes(next.src)) return;
+    if (matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+      const overlay = portrait.cloneNode();
+      overlay.classList.add('portrait-overlay');
+      avatar.append(overlay);
+      overlay.animate([{opacity: 1}, {opacity: 0}], {duration: 260, easing: 'ease-out'}).finished.then(() => overlay.remove());
+    }
+    portrait.src = next.src;
   });
 
-  function hidePointerEffects() {
-    clearTimeout(pointerIdleTimer);
-    surface.removeAttribute('data-profile-pointer');
-  }
-
-  surface.addEventListener('pointermove', event => {
-    if (!finePointer.matches || event.pointerType !== 'mouse') return;
-    const box = surface.getBoundingClientRect();
-    surface.style.setProperty('--profile-x', (event.clientX - box.left) + 'px');
-    surface.style.setProperty('--profile-y', (event.clientY - box.top) + 'px');
-    surface.setAttribute('data-profile-pointer', '');
-    clearTimeout(pointerIdleTimer);
-    pointerIdleTimer = setTimeout(hidePointerEffects, 850);
-  }, { passive: true });
-  surface.addEventListener('pointerleave', hidePointerEffects);
-  window.addEventListener('blur', hidePointerEffects);
-  finePointer.addEventListener('change', hidePointerEffects);
-
-  for (const button of root.querySelectorAll('.masthead-actions > *')) {
-    button.addEventListener('pointerleave', () => {
-      button.style.removeProperty('--profile-shift-x');
-      button.style.removeProperty('--profile-shift-y');
-    });
-    button.addEventListener('pointermove', event => {
-      if (!finePointer.matches || event.pointerType !== 'mouse') return;
-      const box = button.getBoundingClientRect();
-      const offset = (point, edge, size) => Math.max(-3, Math.min(3, (point - edge - size / 2) * .12)) + 'px';
-      button.style.setProperty('--profile-shift-x', offset(event.clientX, box.left, box.width));
-      button.style.setProperty('--profile-shift-y', offset(event.clientY, box.top, box.height));
-    }, { passive: true });
-  }
+  bindPointer(surface);
 
   if (preview) surface.tabIndex = 0;
   (preview ? root : document).addEventListener('keydown', event => {
@@ -100,8 +85,7 @@ export function bindProfileDetails(root, { preview = false } = {}) {
     command = '';
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) hidePointerEffects();
-    else updateTime();
+    if (!document.hidden) updateTime();
   });
   updateTime();
 
@@ -132,4 +116,44 @@ export function bindProfileDetails(root, { preview = false } = {}) {
     displayName = name;
     signature.textContent = '© ' + name + ' ' + new Date().getFullYear();
   };
+}
+
+export function bindPointer(surface) {
+  const finePointer = matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
+  let pointerIdleTimer;
+  function hidePointerEffects() {
+    clearTimeout(pointerIdleTimer);
+    surface.removeAttribute('data-profile-pointer');
+  }
+
+  surface.addEventListener('pointermove', event => {
+    if (!finePointer.matches || event.pointerType !== 'mouse') return;
+    const box = surface.getBoundingClientRect();
+    surface.style.setProperty('--profile-x', (event.clientX - box.left) + 'px');
+    surface.style.setProperty('--profile-y', (event.clientY - box.top) + 'px');
+    surface.setAttribute('data-profile-pointer', '');
+    clearTimeout(pointerIdleTimer);
+    pointerIdleTimer = setTimeout(hidePointerEffects, 850);
+  }, { passive: true });
+  surface.addEventListener('pointerleave', hidePointerEffects);
+  window.addEventListener('blur', hidePointerEffects);
+  finePointer.addEventListener('change', hidePointerEffects);
+
+  for (const button of surface.querySelectorAll('.masthead-actions > *')) {
+    button.addEventListener('pointerleave', () => {
+      button.style.removeProperty('--profile-shift-x');
+      button.style.removeProperty('--profile-shift-y');
+    });
+    button.addEventListener('pointermove', event => {
+      if (!finePointer.matches || event.pointerType !== 'mouse') return;
+      const box = button.getBoundingClientRect();
+      button.style.setProperty('--edge-x', event.clientX - box.left + 'px');
+      button.style.setProperty('--edge-y', event.clientY - box.top + 'px');
+      const offset = (point, edge, size) => Math.max(-3, Math.min(3, (point - edge - size / 2) * .12)) + 'px';
+      button.style.setProperty('--profile-shift-x', offset(event.clientX, box.left, box.width));
+      button.style.setProperty('--profile-shift-y', offset(event.clientY, box.top, box.height));
+    }, { passive: true });
+  }
+
+  document.addEventListener('visibilitychange', () => { if (document.hidden) hidePointerEffects(); });
 }

@@ -224,7 +224,7 @@ async function saveProfile(request, env, token) {
 }
 
 const allowedMethods = {
-  connect: 'POST', 'connect-admin': 'POST',
+  view: 'POST', connect: 'POST', 'connect-admin': 'POST',
   capability: 'GET', status: 'GET', devices: 'GET', remember: 'POST', revoke: 'POST',
   lock: 'POST', mail: 'POST', profile: 'POST', 'profile-settings': 'GET'
 };
@@ -245,6 +245,12 @@ async function handle(request, env, context) {
     }
     await credentialKey(env);
     return json({ rememberDevice: true });
+  }
+  if (route === 'view') {
+    await input(request, 64);
+    const db = await env.connectClient();
+    const { error } = await db.rpc('record_home_view');
+    return error ? json({ error: 'Unavailable.' }, 503) : json({ ok: true });
   }
   const value = request.headers.get('Cookie')?.match(/(?:^|;\s*)__Host-mqr-device=([A-Za-z0-9_-]{43})(?:;|$)/)?.[1];
   const hash = value ? await cookieHash(value) : null;

@@ -39,12 +39,22 @@ export async function connect(db, body, admin, hash, json, ownerEmail) {
   const bad = () => json({ error: 'Invalid request.' }, 400);
   const denied = () => json({ error: 'Session expired. Sign in again.' }, 401);
   const accounts = () => db.from('connect_accounts');
-  let id;
+  const rules = () => db.from('connect_files');
+  const expired = time => time && Date.parse(time) <= Date.now();
+  const exhausted = row => row.max_downloads != null && row.downloads >= row.max_downloads;
+  const settings = { valid_until: body.until || null, max_downloads: body.max ?? null };
+  if (admin && ((settings.valid_until && (typeof body.until !== 'string' || !Number.isFinite(Date.parse(body.until)))) ||
+      (settings.max_downloads !== null && (!Number.isSafeInteger(body.max) || body.max < 1 || body.max > 1000000)))) return bad();
+  let id, digest, account, linkHash = null;
 
   if (admin) {
+    if (op === 'traffic') {
+      if (!['24h','7d','30d'].includes(body.range)) return bad();
+      return json(result(await db.rpc('home_traffic', { p_range: body.range })));
+    }
     if (op === 'accounts') {
       await ensureBucket(db.storage);
-      return json({ accounts: result(await accounts().select('id,email,enabled').order('email')) });
+      return json({ accounts: result(await accounts().select('id,email,enabled,last_login,valid_until,max_downloads,downloads').order('email')) });
     }
     if (op === 'create' || op === 'reset') {
       if (op === 'create' && (email === ownerEmail || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
@@ -62,6 +72,11 @@ export async function connect(db, body, admin, hash, json, ownerEmail) {
     }
     id = body.id;
     if (typeof id !== 'string' || !uuid.test(id)) return bad();
+    if (op === 'account-policy') {
+      if (expired(settings.valid_until)) Object.assign(settings, { session_hash: null, expires_at: null });
+      result(await accounts().update(settings).eq('id', id).select('id').single());
+      return json({ ok: true });
+    }
     if (op === 'toggle' && typeof body.enabled === 'boolean') {
       result(await accounts().update({ enabled: body.enabled, session_hash: null, expires_at: null }).eq('id', id).select('id').single());
       return json({ ok: true });
@@ -78,31 +93,53 @@ export async function connect(db, body, admin, hash, json, ownerEmail) {
       return json({ token });
     }
     if (typeof body.token !== 'string' || body.token.length !== 72) return denied();
-    const digest = await hash(body.token);
+    digest = await hash(body.token);
     if (op === 'logout') {
       result(await accounts().update({ session_hash: null, expires_at: null }).eq('session_hash', digest));
       return json({ ok: true });
     }
     // Never use a folder or account id supplied by a guest.
-    const account = result(await accounts().select('id').eq('session_hash', digest).eq('enabled', true)
+    account = result(await accounts().select('id,valid_until,downloads,max_downloads').eq('session_hash', digest).eq('enabled', true)
       .gt('expires_at', new Date().toISOString()).maybeSingle());
-    if (!account) return denied();
+    if (!account || expired(account.valid_until)) return denied();
     id = account.id;
-    if (op !== 'list' && op !== 'download') return bad();
+    if (!['list','transfer','resolve'].includes(op)) return bad();
+    if (body.share != null) {
+      if (typeof body.share !== 'string' || body.share.length !== 72) return bad();
+      linkHash = await hash(body.share);
+    }
   }
 
   const files = db.storage.from(bucket);
-  if (op === 'list') {
+  if (op === 'list' || op === 'resolve') {
+    if (op === 'resolve' && !linkHash) return bad();
+    const history = admin ? result(await db.from('connect_history').select('object_key,started_at,via_link')
+      .eq('account_id', id).order('started_at', { ascending: false }).limit(50))
+      .map(item => ({ name: fileName(item.object_key), date: item.started_at, share: item.via_link })) : undefined;
     const items = [];
     for (let offset = 0; ; offset += 100) {
       const page = result(await files.list(id, { limit: 100, offset, sortBy: { column: 'created_at', order: 'desc' } }));
+      const policies = new Map();
+      for (let index = 0; index < page.length; index += 12) {
+        const keys = page.slice(index, index + 12).map(item => item.name).filter(fileName);
+        if (keys.length) for (const rule of result(await rules().select('*').eq('account_id', id).in('object_key', keys))) {
+          policies.set(rule.object_key, rule);
+        }
+      }
       for (const item of page) {
         const name = fileName(item.name);
-        if (name) items.push({ key: item.name, name, size: item.metadata?.size, created: item.created_at });
+        const rule = policies.get(item.name) || {};
+        if (!name || rule.removed) continue;
+        if (linkHash && (rule.link_hash !== linkHash || !rule.link_until || expired(rule.link_until))) continue;
+        if (!admin && rule.share_only && !linkHash) continue;
+        const reason = expired(rule.valid_until) ? 'Expired' : exhausted(rule) || (!admin && exhausted(account)) ? 'Limit reached' : '';
+        items.push({ key: item.name, name, size: item.metadata?.size, created: item.created_at, reason,
+          until: rule.valid_until, max: rule.max_downloads, count: rule.downloads || 0,
+          ...(admin ? { shareOnly: rule.share_only, linkUntil: rule.link_until } : {}) });
       }
       if (page.length < 100) break;
     }
-    return json({ files: items });
+    return json({ files: items, history });
   }
   if (admin && op === 'upload') {
     if (!validName(body.name) || !Number.isSafeInteger(body.size) || body.size < 1 || body.size > limit) {
@@ -110,20 +147,39 @@ export async function connect(db, body, admin, hash, json, ownerEmail) {
     }
     const encoded = btoa(String.fromCharCode(...encoder.encode(body.name))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     const path = id + '/' + crypto.randomUUID() + '_' + encoded;
-    return json({ url: result(await files.createSignedUploadUrl(path)).signedUrl });
+    const url = result(await files.createSignedUploadUrl(path)).signedUrl;
+    result(await rules().insert({ account_id: id, object_key: path.split('/')[1], ...settings, share_only: body.shareOnly === true }));
+    return json({ url });
   }
   const name = fileName(key);
   if (!name) return bad();
   const path = id + '/' + key;
-  if (op === 'download') {
-    const signed = await files.createSignedUrl(path, 60);
-    if (signed.error) return json({ error: 'File unavailable.' }, 404);
-    const url = new URL(signed.data.signedUrl);
-    url.searchParams.set('download', name);
-    return json({ url: url.href });
+  if (!admin && op === 'transfer') {
+    const unavailable = () => json({ error: 'File unavailable, expired or already claimed.' }, 409);
+    const rule = result(await rules().select('*').eq('account_id', id).eq('object_key', key).maybeSingle());
+    if (rule?.removed || expired(rule?.valid_until) || exhausted(rule || {}) || exhausted(account) ||
+        (linkHash ? rule?.link_hash !== linkHash || expired(rule.link_until) : rule?.share_only)) return unavailable();
+    // Keep Storage URLs server-side. Only deliver bytes after the transaction grants this request.
+    const file = await files.download(path);
+    if (file.error) return json({ error: 'File not found.' }, 404);
+    if (!result(await db.rpc('connect_claim', { p_id: id, p_key: key, p_session: digest, p_link: linkHash }))) return unavailable();
+    return new Response(file.data, { headers: { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'attachment' } });
+  }
+  const target = { account_id: id, object_key: key };
+  if (admin && op === 'file-policy') {
+    result(await rules().upsert({ ...target, ...settings, share_only: body.shareOnly === true }, { defaultToNull: false }));
+    return json({ ok: true });
+  }
+  if (admin && (op === 'share' || op === 'revoke-share')) {
+    const share = op === 'share' ? crypto.randomUUID() + crypto.randomUUID() : null;
+    const until = share && new Date(Date.now() + 86400000).toISOString();
+    result(await rules().upsert({ ...target, link_hash: share && await hash(share), link_until: until }, { defaultToNull: false }));
+    return json({ share, until });
   }
   if (admin && op === 'remove') {
     result(await files.remove([path]));
+    result(await rules().upsert({ ...target, removed: true, link_hash: null, link_until: null }));
     return json({ ok: true });
   }
   return bad();

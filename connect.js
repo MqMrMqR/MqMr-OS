@@ -42,7 +42,50 @@ export function storageURL(value, upload = false) {
   return url.href;
 }
 
-export function showFiles(list, files, action, label) {
+export function transfer(url, body, progress, size) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    const upload = body instanceof File;
+    xhr.open(upload ? 'PUT' : 'POST', url);
+    xhr.setRequestHeader('Content-Type', upload ? 'application/octet-stream' : 'application/json');
+    if (upload) xhr.setRequestHeader('cache-control', 'max-age=0');
+    xhr.responseType = 'blob';
+    xhr.timeout = 240000;
+    const meter = upload ? xhr.upload : xhr;
+    progress.hidden = false;
+    progress.value = 0;
+    meter.onprogress = event => {
+      const total = event.lengthComputable ? event.total : size;
+      if (total) progress.value = Math.min(99, 100 * event.loaded / total);
+      else progress.removeAttribute('value');
+    };
+    xhr.onload = async () => {
+      if (xhr.status === 200 || xhr.status === 201) {
+        progress.value = 100;
+        return resolve(xhr.response);
+      }
+      let message;
+      if (!upload) try { message = JSON.parse(await xhr.response.text()).error; } catch {}
+      reject(Object.assign(Error(message || 'Transfer failed. Try again.'), { status: xhr.status }));
+    };
+    xhr.onerror = xhr.ontimeout = () => reject(Error('Transfer interrupted. Check your connection.'));
+    xhr.send(upload ? body : JSON.stringify(body));
+  });
+}
+
+function fileIcon(name) {
+  const icon = document.createElement('span');
+  const ext = name.split('.').pop().toLowerCase();
+  icon.className = 'type-icon';
+  icon.setAttribute('aria-hidden','true');
+  const kinds = { archive:'zip rar tar gz 7z', image:'png gif jpg webp jpeg svg', audio:'mp3 aac ogg wav flac',
+    video:'mkv mp4 webm mov', document:'pdf doc docx ppt pptx', code:'js ts json xml html css py', sheet:'xls xlsx csv' };
+  icon.dataset.kind = Object.keys(kinds).find(kind => kinds[kind].split(' ').includes(ext)) || 'file';
+  icon.textContent = name.includes('.') && /^[a-z0-9]{1,4}$/.test(ext) ? ext.toUpperCase() : 'FILE';
+  return icon;
+}
+
+export function showFiles(list, files, action, label, customize) {
   list.replaceChildren();
   if (!files.length) {
     const message = document.createElement('li');
@@ -58,6 +101,10 @@ export function showFiles(list, files, action, label) {
     const meta = document.createElement('small');
     const size = file.size < 1048576 ? Math.ceil(file.size / 1024) + ' KB' : (file.size / 1048576).toFixed(1) + ' MB';
     meta.textContent = size + '  ·  ' + new Date(file.created).toLocaleDateString(undefined, { dateStyle: 'medium' });
+    if (file.max || customize) meta.textContent += ' · ' + file.count + (file.max ? '/' + file.max : '') + (file.count === 1 && !file.max ? ' start' : ' starts');
+    if (file.until) meta.textContent += ' · Expires ' + new Date(file.until).toLocaleString();
+    if (file.shareOnly) meta.textContent += ' · Link only';
+    if (file.reason) meta.textContent += ' · ' + file.reason;
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = label;
@@ -65,7 +112,9 @@ export function showFiles(list, files, action, label) {
     button.className = 'connect-button';
     button.addEventListener('click', () => action(file, button));
     info.append(title, meta);
-    row.append(info, button);
+    if (!customize && file.reason) button.disabled = true;
+    row.append(fileIcon(file.name), info, button);
+    customize?.(file, row);
     list.append(row);
   }
 }

@@ -1,4 +1,4 @@
-import { request, storageURL, showFiles } from './connect.js';
+import { request, storageURL, transfer, showFiles } from './connect.js?v=dec-2';
 
 export function manageConnect(owner) {
   const $ = selector => document.querySelector(selector);
@@ -13,6 +13,102 @@ export function manageConnect(owner) {
   const call = body => request(body, owner);
   let accounts = [];
   let busy = false;
+  const limits = $('#account-policy');
+  const drop = $('#drop-files');
+  const picker = $('#guest-files');
+  const shareBox = $('#sharing');
+  const progress = $('#upload-progress');
+  const localDate = date => {
+    if (!date) return '';
+    const d = new Date(date);
+    return new Date(d.getTime() - d.getTimezoneOffset()*60000).toISOString().slice(0,16);
+  };
+  function readLimits(form) {
+    const { until, max, only } = form.elements;
+    return { until: until.value ? new Date(until.value).toISOString() : null, max: max.value ? Number(max.value) : null,
+      shareOnly: !!only?.checked };
+  }
+  function fillLimits(form, date, max) {
+    form.elements.until.value = localDate(date);
+    form.elements.max.value = max ?? '';
+  }
+  limits.onsubmit = event => {
+    event.preventDefault();
+    run(async () => {
+      await call({ op:'account-policy', id:choice.value, ...readLimits(limits) });
+      await refresh();
+      return 'Account limits saved.';
+    });
+  };
+  function hideShare() {
+    shareBox.hidden = true;
+    $('#share-url').value = '';
+  }
+  $('#copy-share').onclick = async () => {
+    const field = $('#share-url');
+    field.select();
+    try { await navigator.clipboard.writeText(field.value); status.textContent = 'Link copied.'; }
+    catch { status.textContent = 'Copy the selected link.'; }
+  };
+  for (const type of ['dragenter','dragover','dragleave','drop']) drop.addEventListener(type, event => {
+    event.preventDefault();
+    drop.classList.toggle('dragging', type === 'dragover' || type === 'dragenter');
+    if (type !== 'drop' || busy || !event.dataTransfer.files.length) return;
+    picker.files = event.dataTransfer.files;
+    status.textContent = picker.files.length + ' selected. Check the guest and press Upload.';
+  });
+
+  function fileTools(file, row) {
+    const id = choice.value;
+    const key = file.key;
+    const tools = document.createElement('details');
+    tools.className = 'per-file';
+    const summary = document.createElement('summary');
+    summary.textContent = 'Limits & sharing';
+    const form = upload.cloneNode(true);
+    form.removeAttribute('id');
+    form.querySelectorAll('input,button').forEach(control => control.disabled = false);
+    form.querySelector('#drop-files').remove();
+    form.querySelector('button').textContent = 'Save limits';
+    fillLimits(form, file.until, file.max);
+    form.elements.only.checked = !!file.shareOnly;
+    form.onsubmit = event => {
+      event.preventDefault();
+      run(async () => {
+        await call({ op:'file-policy', id, key, ...readLimits(form) });
+        await files();
+        return 'File limits saved.';
+      });
+    };
+    const issue = document.createElement('button');
+    issue.type = 'button';
+    issue.className = 'connect-button';
+    const active = file.linkUntil && Date.parse(file.linkUntil) > Date.now();
+    issue.textContent = active ? 'Replace one-time link' : 'Create one-time link';
+    issue.onclick = () => run(async () => {
+      const { share } = await call({ op:'share', id, key });
+      await files();
+      $('#share-url').value = location.origin + '/downloads.html#' + share;
+      shareBox.hidden = false;
+      $('#share-url').focus();
+      $('#share-url').select();
+      return 'Link created for ' + file.name + '. Previous links for this file are invalid.';
+    });
+    tools.append(summary,form,issue);
+    if (active) {
+      const revoke = document.createElement('button');
+      revoke.type = 'button';
+      revoke.className = 'connect-button';
+      revoke.textContent = 'Revoke link';
+      revoke.onclick = () => run(async () => {
+        await call({ op:'revoke-share', id, key });
+        await files();
+        return 'Link revoked.';
+      });
+      tools.append(revoke);
+    }
+    row.append(tools);
+  }
 
   async function run(action) {
     if (busy || panel.hidden) return;
@@ -33,6 +129,14 @@ export function manageConnect(owner) {
   async function files() {
     const id = choice.value;
     list.replaceChildren();
+    hideShare();
+    const guest = accounts.find(a => a.id === id);
+    fillLimits(limits, guest.valid_until, guest.max_downloads);
+    const expired = guest.valid_until && Date.parse(guest.valid_until) <= Date.now();
+    $('#guest-summary').textContent = (expired ? 'Expired · ' : '') + 'Last login: ' +
+      (guest.last_login ? new Date(guest.last_login).toLocaleString() : 'Never') +
+      ' · Downloads started: ' + guest.downloads + (guest.max_downloads ? ' / ' + guest.max_downloads : '');
+    $('#downloads-log').replaceChildren();
     toggle.textContent = accounts.find(a => a.id === id).enabled ? 'Disable' : 'Enable';
     const data = await call({ op: 'list', id });
     showFiles(list, data.files, file => {
@@ -42,7 +146,14 @@ export function manageConnect(owner) {
         await files();
         return 'File removed.';
       });
-    }, 'Remove');
+    }, 'Remove', fileTools);
+    const log = $('#downloads-log');
+    if (!data.history.length) log.textContent = 'No downloads yet.';
+    for (const event of data.history) {
+      const item = document.createElement('li');
+      item.textContent = new Date(event.date).toLocaleString() + ' · ' + event.name + (event.share ? ' · One-time link' : '');
+      log.append(item);
+    }
   }
 
   async function refresh(selected = choice.value) {
@@ -78,7 +189,7 @@ export function manageConnect(owner) {
     const enabled = !accounts.find(a => a.id === choice.value).enabled;
     await call({ op: 'toggle', id: choice.value, enabled });
     await refresh();
-    return enabled ? 'Access enabled.' : 'Guest signed out. Existing download links expire within one minute.';
+    return enabled ? 'Access enabled.' : 'Guest signed out. Downloads are blocked.';
   });
   $('#change-password').onclick = () => {
     reset.reset();
@@ -103,17 +214,14 @@ export function manageConnect(owner) {
       try {
         for (const file of selected) {
           status.textContent = 'Uploading ' + (count + 1) + ' / ' + selected.length + ' · ' + file.name;
-          const { url } = await call({ op: 'upload', id, name: file.name, size: file.size });
-          const response = await fetch(storageURL(url, true), {
-            method: 'PUT', body: file, headers: { 'Content-Type': 'application/octet-stream', 'cache-control': 'max-age=0' },
-            credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(180000)
-          });
-          if (!response.ok) throw Error('Upload failed. Check the file size and try again.');
+          const { url } = await call({ op: 'upload', id, name: file.name, size: file.size, ...readLimits(upload) });
+          await transfer(storageURL(url, true), file, progress, file.size);
           count++;
         }
       } catch (error) {
         throw Error(count + ' uploaded. ' + error.message);
       } finally {
+        progress.hidden = true;
         upload.reset();
         await files();
       }

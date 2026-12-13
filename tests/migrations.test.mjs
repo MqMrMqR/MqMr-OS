@@ -51,6 +51,29 @@ test('fresh schema replay, owner-only writes, conflict guard and lazy attachment
     const login = async password => (await db.query("select public.connect_login('guest@example.test',$1,repeat('a',64)) ok", [password])).rows[0].ok;
     const account = (await db.query("select public.connect_password('guest@example.test','temporary password') id")).rows[0].id;
     assert.equal(await login('temporary password'), true);
+    await db.exec("select public.record_home_view(); select public.record_home_view()");
+    for (const [range, count] of [['24h',24], ['7d',7], ['30d',30]]) {
+      const chart = (await db.query('select public.home_traffic($1) stats',[range])).rows[0].stats;
+      assert.equal(chart.points.length, count);
+      assert.equal(chart.total, 2);
+      assert.equal(chart.points.at(-1).views, 2);
+    }
+    await db.query("insert into public.connect_files(account_id,object_key,share_only,link_hash,link_until,max_downloads) values($1,'file',true,'link',now()+interval '1 hour',2)",[account]);
+    const claim = async link => (await db.query("select public.connect_claim($1,'file',repeat('a',64),$2) ok",[account,link])).rows[0].ok;
+    assert.equal(await claim(null),false);
+    assert.equal(await claim('link'),true);
+    assert.equal(await claim('link'),false);
+    await db.exec("update public.connect_files set share_only=false,valid_until=now()-interval '1 second'");
+    assert.equal(await claim(null),false);
+    await db.exec("update public.connect_files set valid_until=null; update public.connect_accounts set max_downloads=1");
+    assert.equal(await claim(null),false);
+    await db.exec("update public.connect_accounts set max_downloads=null");
+    assert.equal(await claim(null),true);
+    assert.equal(await claim(null),false);
+    assert.equal((await db.query("select * from public.connect_history")).rows.length,2);
+    await db.exec("update public.connect_accounts set valid_until=now()-interval '1 hour'");
+    assert.equal(await login('temporary password'),false);
+    await db.exec("update public.connect_accounts set valid_until=null");
     await db.query("select public.connect_password('', 'rotated password', $1)", [account]);
     assert.equal((await db.query("select session_hash from public.connect_accounts")).rows[0].session_hash, null);
     for (let i = 0; i < 5; i++) assert.equal(await login('temporary password'), false);
