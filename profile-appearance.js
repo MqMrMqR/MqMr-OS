@@ -77,6 +77,7 @@ export function normalizeAppearance(value, legacySemicolon) {
     wordSpacing: bounded(value?.wordSpacing, appearanceLimits.wordSpacing, 0),
     handleGap: bounded(value?.handleGap, appearanceLimits.handleGap, 60),
     trail: value?.trail !== false,
+    logoMotion: ['slide','flip','spring','focus','wipe','still'].includes(value?.logoMotion) ? value.logoMotion : 'fade',
     colors: colors(value?.colors, palette),
     social: Object.fromEntries(Object.entries(defaultSocial).map(([key, fallback]) =>
       [key, colors(value?.social?.[key], fallback)]
@@ -85,6 +86,7 @@ export function normalizeAppearance(value, legacySemicolon) {
 }
 
 export function applyAppearance(element, appearance) {
+  element.dataset.logoMotion = appearance.logoMotion;
   element.style.setProperty('--word-space', appearance.wordSpacing / 100 + 'em');
   element.style.setProperty('--handle-gap', appearance.handleGap / 100 + 'em');
   for (const [key, value] of Object.entries(appearance.colors)) element.style.setProperty('--' + key, value);

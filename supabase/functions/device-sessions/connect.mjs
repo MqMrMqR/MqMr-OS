@@ -48,6 +48,11 @@ export async function connect(db, body, admin, hash, json, ownerEmail) {
   let id, digest, account, linkHash = null;
 
   if (admin) {
+    if (op === 'overview') return json(result(await db.rpc('admin_summary')));
+    if (op === 'timeline') {
+      if (typeof body.id !== 'string' || !uuid.test(body.id)) return bad();
+      return json({ messages: result(await db.rpc('mail_timeline', { p_id: body.id })) });
+    }
     if (op === 'traffic') {
       if (!['24h','7d','30d'].includes(body.range)) return bad();
       return json(result(await db.rpc('home_traffic', { p_range: body.range })));

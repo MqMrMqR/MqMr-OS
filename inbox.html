@@ -9,6 +9,7 @@
   <title>Inbox · MqR</title>
   <link rel="preconnect" href="https://ebufvcuxcypoxwbvcbjg.supabase.co" crossorigin>
   <link rel="stylesheet" href="inbox.css?v=inbox-integrity-1">
+  <link rel="stylesheet" href="mail-workspace.css">
 </head>
 <body>
   <section class="mailbox-gate" id="mailbox-gate" aria-labelledby="gate-title">
@@ -35,6 +36,10 @@
       <label class="mail-image-setting"><input type="checkbox" id="automatic-external-images"> Auto-load external images</label>
       <button id="disconnect" disabled>Disconnect account</button>
       <div class="sidebar-footer">
+        <button id="commands">Commands · Ctrl K</button>
+        <label class="mail-theme">Inbox theme
+          <select id="mail-theme"><option value="graphite">Graphite</option><option value="tide">Deep tide</option><option value="forest">Forest</option><option value="ember">Ember</option></select>
+        </label>
         <button id="sign-out">Lock inbox</button>
         <a href="privacy.html" target="_blank" rel="noopener">Privacy</a>
       </div>
@@ -42,6 +47,7 @@
 
     <main class="mail-main">
       <header class="mail-toolbar">
+        <button id="collapse" aria-label="Collapse sidebar"></button>
         <div class="mail-heading">
           <h1 id="mailbox-title">Inbox</h1>
           <span id="mailbox-count"></span>
@@ -80,6 +86,7 @@
           <div id="messages"></div>
           <button id="more" hidden>Load more</button>
         </section>
+        <div id="mail-divider" tabindex="0" role="separator" aria-label="Message list width" aria-orientation="vertical" aria-valuemin="25" aria-valuemax="57" aria-valuenow="36"></div>
         <div class="reader-pane">
           <button id="back-to-list" type="button">Back to messages</button>
           <article class="message-reader" id="reader"><p class="mail-empty">Select a message to read it.</p></article>
@@ -91,9 +98,13 @@
       <header><h2 id="mobile-folders-title">Mailboxes</h2><button type="button" id="close-folders" aria-label="Close mailboxes">×</button></header>
     </dialog>
 
+    <dialog id="palette" aria-label="Inbox commands">
+      <header><input type="search" aria-label="Find a command" placeholder="Find a command…" autocomplete="off"><button aria-label="Close commands">×</button></header>
+      <div id="command-list"></div>
+    </dialog>
     <dialog id="compose-dialog" aria-labelledby="compose-title">
       <form id="compose-form" method="post">
-        <header><h2 id="compose-title">New message</h2><button type="button" id="close-compose" aria-label="Close composer">×</button></header>
+        <header><h2 id="compose-title">New message</h2><button type="button" id="min-compose" aria-label="Minimize">−</button><button type="button" id="max-compose" aria-label="Maximize">□</button><button type="button" id="close-compose" aria-label="Close composer">×</button></header>
         <label>From <select id="from" required></select></label>
         <label>To <input id="to" type="email" required></label>
         <label>Subject <input id="subject" maxlength="998" required></label>
@@ -137,10 +148,11 @@
       <header><h2 id="image-title">Image preview</h2><button type="button" id="close-image" aria-label="Close image preview">×</button></header>
       <p id="image-status" role="status"></p>
       <div id="image-preview"></div>
+      <nav id="image-control" aria-label="Image navigation"><button id="prev-img" aria-label="Previous image">←</button><span aria-live="polite"></span><button id="next-img" aria-label="Next image">→</button></nav>
     </dialog>
   </div>
   <script src="inbox-config.js"></script>
   <script src="mail-core.js?v=inbox-integrity-1"></script>
-  <script type="module" src="private-inbox.js?v=inbox-integrity-1"></script>
+  <script type="module" src="private-inbox.js?v=studio"></script>
 </body>
 </html>

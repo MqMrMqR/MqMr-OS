@@ -9,13 +9,14 @@ const samples = [
   ['review@source.example.test', 'Review requested · inbox styles', 'The inbox colors and spacing are ready for review. There are three changed files, with separate styles for the list and reader.', false],
   ['sam@workspace.example.test', 'Workspace links', 'I put the references together. Let’s review the notes and keep the first release small.', false],
   ['release@pipeline.example.test', 'Release notes', 'This update adds mobile navigation, improved keyboard focus and a separate profile editor.', false],
+  ['sam@workspace.example.test', 'Re: Preview build passed', 'The new mail toolbar is ready to review.', false],
   ['photos@studio.example.test', 'Images and attachments', 'Two illustrations and a separate image attachment.', false]
 ];
 
 export function previewMailbox() {
   const addresses = [{ address: mailboxAddress }];
   const messages = samples.map(([sender, subject, text_body, unread], index) => ({
-    id: 'preview-' + index, direction: 'inbound', sender, subject, text_body, unread,
+    threadId: index === 5 ? 0 : index, id: 'preview-' + index, direction: 'inbound', sender, subject, text_body, unread,
     recipients: [mailboxAddress], starred: index === 2, created_at: new Date(Date.now() - index * 90000000).toISOString(),
     html_body: index === 2 ? '<p>The <strong>updated inbox layout</strong> is ready.</p><p><a href="https://example.test/review" role="button">View review notes</a></p><blockquote><p>Earlier review feedback goes here.</p></blockquote>' : null
   }));

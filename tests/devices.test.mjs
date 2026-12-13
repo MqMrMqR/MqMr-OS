@@ -237,6 +237,8 @@ test('Connect scopes lists and transfers to each guest, separately from MFA admi
   const client = {
     storage: { from: () => storage, getBucket: async () => ({ data: { public: false } }) },
     rpc(name, args) {
+      if (name === 'admin_summary') return { data: { events: [] } };
+      if (name === 'mail_timeline') return { data: [{ id: args.p_id }] };
       if (name === 'connect_claim') return { data: sessions.get(args.p_session) === args.p_id };
       assert.equal(name, 'connect_login');
       const id = ids[Number(args.p_email[0])];
@@ -268,6 +270,13 @@ test('Connect scopes lists and transfers to each guest, separately from MFA admi
   }), { ...env, connectClient: async () => client }, {});
   assert.equal((await hit({ op: 'accounts' }, null, true)).status, 401);
   assert.equal((await hit({ op: 'accounts' }, accessToken({ aal: 'aal1' }), true)).status, 401);
+  for (const op of ['timeline','overview']) {
+    assert.equal((await hit({ op, id: ids[0] }, null, true)).status,401);
+    assert.equal((await hit({ op, id: ids[0] }, accessToken({ aal:'aal1' }),true)).status,401);
+  }
+  assert.deepEqual(await (await hit({op:'overview'},accessToken(),true)).json(),{events:[]});
+  assert.deepEqual(await (await hit({op:'timeline',id:ids[0]},accessToken(),true)).json(),{messages:[{id:ids[0]}]});
+  assert.equal((await hit({op:'timeline',id:'invalid'},accessToken(),true)).status,400);
   const tokens = [];
   for (const [i, id] of ids.entries()) {
     const upload = await hit({ op: 'upload', id, name: 'ملف ' + i + '.txt', size: 123 }, accessToken(), true);
@@ -283,7 +292,7 @@ test('Connect scopes lists and transfers to each guest, separately from MFA admi
     assert.equal((await hit({ op: 'download', key: files[0].key, token })).status, 400);
     assert.equal((await hit({ op: 'transfer', key: folders.get(other)[0].name, token, id: other })).status, 404);
     assert.equal((await hit({ op: 'transfer', key: '../' + other + '/file', token })).status, 400);
-    for (const op of ['upload', 'accounts', 'remove', 'toggle', 'reset', 'share', 'file-policy', 'account-policy', 'traffic']) {
+    for (const op of ['upload', 'accounts', 'remove', 'toggle', 'reset', 'share', 'file-policy', 'account-policy', 'traffic', 'overview', 'timeline']) {
       assert.equal((await hit({ op, token, id: other })).status, 400);
     }
   }

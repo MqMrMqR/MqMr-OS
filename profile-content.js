@@ -1,6 +1,6 @@
 import { isLocalPreview } from './preview-mode.js';
 import { url, publishableKey } from './mail-access.js?v=integrity-1';
-import { normalizeAppearance } from './profile-appearance.js?v=profile-2';
+import { normalizeAppearance } from './profile-appearance.js?v=studio';
 
 const storageKey = 'mqr-profile-preview';
 export const profileChangeKey = 'mqr-profile-published';

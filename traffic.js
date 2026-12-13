@@ -65,6 +65,5 @@ export function manageTraffic(owner) {
   };
   $('#traffic-refresh').onclick = () => update();
   panel.hidden = false;
-  update(true);
-  setInterval(() => { if (!document.hidden && !panel.hidden) update(); }, 60000);
+  setInterval(() => { if (document.body.dataset.section === 'analytics' && !document.hidden && !panel.hidden) update(); }, 60000);
 }

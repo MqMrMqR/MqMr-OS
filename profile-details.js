@@ -139,7 +139,7 @@ export function bindPointer(surface) {
   window.addEventListener('blur', hidePointerEffects);
   finePointer.addEventListener('change', hidePointerEffects);
 
-  for (const button of surface.querySelectorAll('.masthead-actions > *')) {
+  for (const button of surface.querySelectorAll('.masthead-actions > *, .wordmark')) {
     button.addEventListener('pointerleave', () => {
       button.style.removeProperty('--profile-shift-x');
       button.style.removeProperty('--profile-shift-y');

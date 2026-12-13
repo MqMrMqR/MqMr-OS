@@ -96,3 +96,10 @@ test('legacy design experiments do not override the current homepage design or i
   assert.equal(Object.hasOwn(appearance, 'astra'), false);
   assert.equal(appearance.colors['alias-text'], '#112233');
 });
+
+test('only supported wordmark motions persist with the profile', () => {
+  for (const logoMotion of ['fade','flip','slide','spring','wipe','focus','still']) {
+    assert.equal(normalizeAppearance({logoMotion}).logoMotion,logoMotion);
+  }
+  assert.equal(normalizeAppearance({logoMotion:'unknown'}).logoMotion,'fade');
+});
