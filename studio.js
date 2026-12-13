@@ -98,7 +98,8 @@ export function createStudio({ read, apply, canEdit, mark }) {
     if (!$('#activity').hidden) summary();
     if (key==='analytics' && !demo) $('#traffic-refresh').click();
     if (key==='files' && !demo && !$('#guest-choice').options.length) $('#refresh-guests').click();
-    window.scrollTo(0,0);
+    $('.workspace-scroll').scrollTop = 0;
+    $('.appearance-preview').scrollTop = 0;
   }
   for (const [key,name] of Object.entries(sections)) {
     const button = document.createElement('button');

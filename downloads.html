@@ -8,11 +8,16 @@
   <meta name="referrer" content="same-origin">
   <title>Downloads</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="profile.css?v=profile-recovery-1">
+  <link rel="stylesheet" href="profile.css?v=frames">
   <link rel="stylesheet" href="connect.css?v=dec-2">
+  <link rel="stylesheet" href="workspace-frame.css">
+  <script type="module" src="workspace-frame.js"></script>
   <script type="module" src="downloads.js?v=dec-2"></script>
 </head>
 <body class="download-page">
+  <div class="workspace-surface">
+    <canvas class="cursor-trail" aria-hidden="true" hidden></canvas>
+    <div class="workspace-scroll">
   <main>
     <header class="file-heading">
       <span class="file-path">~/connect</span>
@@ -26,5 +31,7 @@
     <button class="connect-button" type="button" id="all-files" hidden>← All files</button>
     <ul class="file-list" id="downloads"></ul>
   </main>
+    </div>
+  </div>
 </body>
 </html>

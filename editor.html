@@ -7,12 +7,17 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Admin Panel · MqR</title>
   <link rel="preconnect" href="https://ebufvcuxcypoxwbvcbjg.supabase.co" crossorigin>
-  <link rel="stylesheet" href="profile.css?v=studio">
+  <link rel="stylesheet" href="profile.css?v=frames">
   <link rel="stylesheet" href="connect.css?v=dec-2">
   <link rel="stylesheet" href="studio.css">
-  <script type="module" src="editor.js?v=studio"></script>
+  <link rel="stylesheet" href="workspace-frame.css">
+  <script type="module" src="workspace-frame.js"></script>
+  <script type="module" src="editor.js?v=frames"></script>
 </head>
 <body class="studio">
+  <div class="workspace-surface">
+    <canvas class="cursor-trail" aria-hidden="true" hidden></canvas>
+    <div class="workspace-scroll">
   <div class="site editor-site">
     <aside id="studio-nav" hidden>
       <a class="studio-brand" href="./">MqR <span>/ Admin</span></a>
@@ -212,6 +217,8 @@
         </div>
       </section>
     </main>
+  </div>
+    </div>
   </div>
 </body>
 </html>

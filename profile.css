@@ -352,7 +352,7 @@ label.check-row input[type="checkbox"] { width: 1rem; height: 1rem; min-height: 
 .profile-design .preview-surface { border-color: color-mix(in srgb, var(--frame-line) 52%, transparent); }
 .profile-design .cursor-trail { opacity: .5; }
 
-:is(.profile-home, .preview-surface, .stealth)::after {
+:is(.profile-home, .preview-surface, .stealth, .workspace-surface)::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -364,12 +364,12 @@ label.check-row input[type="checkbox"] { width: 1rem; height: 1rem; min-height: 
   background: var(--profile-light, none), var(--profile-dots, none);
   mask-image: radial-gradient(ellipse 230px 180px at var(--profile-x) var(--profile-y), black, transparent);
 }
-:is(.profile-home, .preview-surface, .stealth)[data-profile-pointer]::after {
+:is(.profile-home, .preview-surface, .stealth, .workspace-surface)[data-profile-pointer]::after {
   opacity: 1;
   transition-duration: 100ms;
 }
-:is(.profile-home, .preview-surface, .stealth) { --profile-light: radial-gradient(circle at var(--profile-x) var(--profile-y), color-mix(in srgb, var(--focus-color) 11%, transparent), transparent 260px); }
-:is(.profile-home, .preview-surface, .stealth) { --profile-dots: radial-gradient(circle, color-mix(in srgb, var(--focus-color) 31%, transparent) .75px, transparent 1px) 0 0 / 16px 16px; }
+:is(.profile-home, .preview-surface, .stealth, .workspace-surface) { --profile-light: radial-gradient(circle at var(--profile-x) var(--profile-y), color-mix(in srgb, var(--focus-color) 11%, transparent), transparent 260px); }
+:is(.profile-home, .preview-surface, .stealth, .workspace-surface) { --profile-dots: radial-gradient(circle, color-mix(in srgb, var(--focus-color) 31%, transparent) .75px, transparent 1px) 0 0 / 16px 16px; }
 
 .profile-avatar { display: block; padding: 0; background: none; border: 0; border-radius: 18px; }
 .profile-footer { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: 0 clamp(1rem, 4vw, 3rem) 1rem; color: var(--intro-text); font: .8rem/1.5 var(--mono); }
@@ -416,7 +416,7 @@ body.profile-design { --frame: clamp(8px, 2.1vw, 10px); }
   @keyframes profile-caret { 0%, 100% { opacity: 1; } 48% { opacity: 0; } }
 }
 @media (prefers-reduced-motion: reduce) {
-  :is(.profile-home, .preview-surface, .stealth)::after { display: none; }
+  :is(.profile-home, .preview-surface, .stealth, .workspace-surface)::after { display: none; }
 }
 
 .profile-list li:has(> .profile-copy) { position: relative; }

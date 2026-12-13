@@ -118,7 +118,7 @@ export function bindProfileDetails(root, { preview = false } = {}) {
   };
 }
 
-export function bindPointer(surface) {
+export function bindPointer(surface, { magnetic = true } = {}) {
   const finePointer = matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
   let pointerIdleTimer;
   function hidePointerEffects() {
@@ -139,7 +139,7 @@ export function bindPointer(surface) {
   window.addEventListener('blur', hidePointerEffects);
   finePointer.addEventListener('change', hidePointerEffects);
 
-  for (const button of surface.querySelectorAll('.masthead-actions > *, .wordmark')) {
+  if (magnetic) for (const button of surface.querySelectorAll('.masthead-actions > *, .wordmark')) {
     button.addEventListener('pointerleave', () => {
       button.style.removeProperty('--profile-shift-x');
       button.style.removeProperty('--profile-shift-y');

@@ -1,4 +1,4 @@
-import { createStudio } from './studio.js';
+import { createStudio } from './studio.js?v=frames';
 import { isLocalPreview } from './preview-mode.js';
 import { manageTraffic } from './traffic.js?v=studio';
 import { manageConnect } from './connect-admin.js?v=studio';
@@ -6,8 +6,8 @@ import { isOwner, lockOwner, onLocalLock, verifiedOwnerClient } from './mail-acc
 import { loadProfileRecord, platforms, profileChangeKey, saveProfile } from './profile-content.js?v=studio';
 import { manageDevices } from './device-client.js?v=integrity-1';
 import { appearanceLimits, applyAppearance, colorGroups, normalizeAppearance, renderTitle, socialColorLabels } from './profile-appearance.js?v=studio';
-import { bindProfileDetails } from './profile-details.js?v=studio';
-import { cursorTrail } from './cursor-trail.js';
+import { bindProfileDetails } from './profile-details.js?v=frames';
+import { cursorTrail } from './cursor-trail.js?v=frames';
 import { presetPalette, presetTextKeys, themePresets } from './profile-themes.js?v=studio';
 
 const $ = selector => document.querySelector(selector);
