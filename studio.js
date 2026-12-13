@@ -1,3 +1,4 @@
+import { enter } from './page-motion.js';
 import { decorate } from './ui-icons.js';
 import { request } from './connect.js?v=dec-2';
 
@@ -81,6 +82,7 @@ export function createStudio({ read, apply, canEdit, mark }) {
   $('#events-refresh').onclick = summary;
   function go(key) {
     if (!Object.hasOwn(sections,key)) key = 'overview';
+    const changed = section && section !== key;
     section = key;
     document.body.dataset.section = key;
     $('.studio-top h1').textContent = sections[key];
@@ -98,6 +100,10 @@ export function createStudio({ read, apply, canEdit, mark }) {
     if (!$('#activity').hidden) summary();
     if (key==='analytics' && !demo) $('#traffic-refresh').click();
     if (key==='files' && !demo && !$('#guest-choice').options.length) $('#refresh-guests').click();
+    if (changed) {
+      const target = editing ? form : $({overview:'#overview',activity:'#activity',analytics:'#traffic',files:'#connect-panel',security:'#devices-panel'}[key]);
+      enter(target,undefined,true);
+    }
     $('.workspace-scroll').scrollTop = 0;
     $('.appearance-preview').scrollTop = 0;
   }

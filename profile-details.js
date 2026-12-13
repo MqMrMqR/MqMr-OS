@@ -1,4 +1,4 @@
-export function bindProfileDetails(root, { preview = false } = {}) {
+export function bindProfileDetails(root, { preview = false, onCopy } = {}) {
   const surface = root.querySelector('.preview-surface') || root;
   const signature = root.querySelector('.profile-signature');
   const clock = root.querySelector('.profile-clock');
@@ -35,8 +35,11 @@ export function bindProfileDetails(root, { preview = false } = {}) {
     const button = event.target.closest('.profile-copy');
     if (!button) return;
     clearTimeout(copyTimer);
+    delete button.dataset.copied;
     try {
       await navigator.clipboard.writeText(button.dataset.username);
+      if (!preview) onCopy?.();
+      button.dataset.copied = 'true';
       button.textContent = '✓';
       button.setAttribute('aria-label', 'Discord username copied');
     } catch {
@@ -44,6 +47,7 @@ export function bindProfileDetails(root, { preview = false } = {}) {
       button.setAttribute('aria-label', 'Could not copy Discord username. Click to retry.');
     }
     copyTimer = setTimeout(() => {
+      delete button.dataset.copied;
       button.textContent = '⧉';
       button.setAttribute('aria-label', 'Copy Discord username');
     }, 1500);
@@ -89,7 +93,7 @@ export function bindProfileDetails(root, { preview = false } = {}) {
   });
   updateTime();
 
-  return name => {
+  return (name, footer = '') => {
     const discord = list.querySelector('[data-profile="discord"]');
     const row = discord?.parentElement;
     const username = discord?.querySelector('strong:not([hidden])')?.textContent.trim();
@@ -99,6 +103,16 @@ export function bindProfileDetails(root, { preview = false } = {}) {
         copy = document.createElement('button');
         copy.type = 'button';
         copy.className = 'profile-copy';
+        copy.addEventListener('pointermove', event => {
+          if (event.pointerType !== 'mouse') return;
+          const box = copy.getBoundingClientRect();
+          copy.style.setProperty('--copy-x', (event.clientX - box.left - box.width/2)*.15+'px');
+          copy.style.setProperty('--copy-y', (event.clientY - box.top - box.height/2)*.15+'px');
+        });
+        copy.addEventListener('pointerleave', () => {
+          copy.style.removeProperty('--copy-x');
+          copy.style.removeProperty('--copy-y');
+        });
         row.append(copy);
       }
       if (copy.dataset.username !== username) {
@@ -114,7 +128,9 @@ export function bindProfileDetails(root, { preview = false } = {}) {
     avatar.disabled = photos.length < 2;
     if (!photos.includes(portrait.src)) portrait.src = originalPhoto;
     displayName = name;
-    signature.textContent = '© ' + name + ' ' + new Date().getFullYear();
+    signature.dir = 'auto';
+    signature.textContent = (footer.trim() || '© {name} {year}').replace(/\{(name|year)\}/g,
+      (_,key) => key==='name' ? name : String(new Date().getFullYear()));
   };
 }
 

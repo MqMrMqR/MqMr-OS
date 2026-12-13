@@ -48,16 +48,31 @@ test('fresh schema replay, owner-only writes, conflict guard and lazy attachment
     await assert.rejects(db.query("select * from public.connect_accounts"), { code: '42501' });
     await assert.rejects(db.query("select public.connect_login('test','test','test')"), { code: '42501' });
     await db.exec('set role service_role');
+    for (const role of ['anon','authenticated']) {
+      await db.exec('set role ' + role);
+      for (const sql of ['select * from public.social_activity',"select public.site_traffic('24h')",
+            "select public.record_social_action('discord','copy')"]) {
+        await assert.rejects(db.query(sql), { code:'42501' });
+      }
+    }
+    await db.exec('set role service_role');
     const login = async password => (await db.query("select public.connect_login('guest@example.test',$1,repeat('a',64)) ok", [password])).rows[0].ok;
     const account = (await db.query("select public.connect_password('guest@example.test','temporary password') id")).rows[0].id;
     assert.equal(await login('temporary password'), true);
     assert.equal((await db.query("select public.admin_summary()->>'active' as active")).rows[0].active,'1');
     assert.equal((await db.query("select count(*)::int as n from public.admin_events where area='Connect'")).rows[0].n,1);
     await db.exec("select public.record_home_view(); select public.record_home_view()");
+    await db.exec("select public.record_social_action('discord','copy'); select public.record_social_action('discord','copy'); select public.record_social_action('github','open')");
+    await db.exec("insert into public.social_activity values(now()-interval '3 days','github','open',5),(now()-interval '40 days','github','open',7)");
+    await assert.rejects(db.query("select public.record_social_action('github','copy')"),{code:'23514'});
     for (const [range, count] of [['24h',24], ['7d',7], ['30d',30]]) {
-      const chart = (await db.query('select public.home_traffic($1) stats',[range])).rows[0].stats;
+      const chart = (await db.query('select public.site_traffic($1) stats',[range])).rows[0].stats;
       assert.equal(chart.points.length, count);
       assert.equal(chart.total, 2);
+      assert.equal(chart.social.find(row=>row.platform==='discord').period,2);
+      const git=chart.social.find(row=>row.platform==='github');
+      assert.equal(git.total,13);
+      assert.equal(git.period,range==='24h'?1:6);
       assert.equal(chart.points.at(-1).views, 2);
     }
     await db.query("insert into public.connect_files(account_id,object_key,share_only,link_hash,link_until,max_downloads) values($1,'file',true,'link',now()+interval '1 hour',2)",[account]);

@@ -1,3 +1,4 @@
+import { enter } from './page-motion.js';
 import { isOwner, lockOwner, onLocalLock, verifiedOwnerClient } from './mail-access.js?v=integrity-1';
 import { isLocalPreview } from './preview-mode.js';
 
@@ -62,6 +63,7 @@ async function unlock() {
 
     disposeInbox = initializeInbox(client);
     mailbox.hidden = false;
+    enter(mailbox);
     gate.hidden = true;
 
     if (!isLocalPreview) {

@@ -7,12 +7,12 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Admin Panel · MqR</title>
   <link rel="preconnect" href="https://ebufvcuxcypoxwbvcbjg.supabase.co" crossorigin>
-  <link rel="stylesheet" href="profile.css?v=frames">
+  <link rel="stylesheet" href="profile.css?v=flow">
   <link rel="stylesheet" href="connect.css?v=dec-2">
-  <link rel="stylesheet" href="studio.css">
+  <link rel="stylesheet" href="studio.css?v=flow">
   <link rel="stylesheet" href="workspace-frame.css">
   <script type="module" src="workspace-frame.js"></script>
-  <script type="module" src="editor.js?v=frames"></script>
+  <script type="module" src="editor.js?v=flow"></script>
 </head>
 <body class="studio">
   <div class="workspace-surface">
@@ -60,6 +60,8 @@
             <label>Name <input id="edit-name" required maxlength="32"></label>
             <label>Display handle <input id="edit-handle" required maxlength="24"></label>
           </div>
+          <label>Footer text<input id="edit-footer" maxlength="96" placeholder="© {name} {year}" dir="auto" aria-describedby="footer-guide"></label>
+          <p id="footer-guide">Use {name} and {year} for automatic updates. Leave blank for the default.</p>
           <label>Intro <textarea id="edit-note" required maxlength="150" rows="2"></textarea></label>
         </fieldset>
         <fieldset>
@@ -67,6 +69,21 @@
           <label>Logo animation
             <select id="logo-motion"><option value="fade">Fade</option><option value="slide">Slide</option><option value="flip">Flip</option><option value="spring">Spring</option><option value="focus">Focus</option><option value="wipe">Wipe</option><option value="still">Instant</option></select>
           </label>
+          <div class="page-transitions">
+            <div><label for="page-motion">Page transition</label>
+              <select id="page-motion">
+                <option value="lift">Lift</option><option value="fade">Fade</option>
+                <option value="glide">Glide</option><option value="zoom">Zoom</option>
+                <option value="focus">Focus</option><option value="reveal">Reveal</option>
+                <option value="off">Off</option>
+              </select>
+              <button type="button" id="play-page" class="connect-button">Replay ↻</button>
+            </div>
+            <div class="range-row">
+              <div><label for="page-duration">Duration</label><output id="duration-value" for="page-duration"></output></div>
+              <input type="range" id="page-duration" min="140" max="650" step="10">
+            </div>
+          </div>
           <details class="preset-picker" open>
             <summary>Color presets</summary>
             <label class="preset-scope">Apply preset to
@@ -164,6 +181,13 @@
         <div id="traffic-plot" role="group" aria-label="Views over time"></div>
         <div id="traffic-axis"></div>
         <p class="file-note">Homepage loads, including refreshes · Riyadh time · Updates every minute</p>
+        <div class="interactions">
+          <header class="file-heading"><h2>Social interactions</h2><span id="social-period"></span></header>
+          <p class="file-note">Each link click and successful username copy counts once. Repeat actions count separately.</p>
+          <div class="interaction-head" aria-hidden="true"><span>Platform</span><span>Clicks</span><span>Copies</span><span>All time</span></div>
+          <ol id="social-counts" aria-label="Social interactions by platform"></ol>
+          <p id="social-summary" role="status"></p>
+        </div>
       </section>
       <section id="connect-panel" aria-labelledby="connect-heading" hidden>
         <header class="file-heading">

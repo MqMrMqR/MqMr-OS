@@ -224,7 +224,7 @@ async function saveProfile(request, env, token) {
 }
 
 const allowedMethods = {
-  view: 'POST', connect: 'POST', 'connect-admin': 'POST',
+  view: 'POST', social: 'POST', connect: 'POST', 'connect-admin': 'POST',
   capability: 'GET', status: 'GET', devices: 'GET', remember: 'POST', revoke: 'POST',
   lock: 'POST', mail: 'POST', profile: 'POST', 'profile-settings': 'GET'
 };
@@ -245,6 +245,16 @@ async function handle(request, env, context) {
     }
     await credentialKey(env);
     return json({ rememberDevice: true });
+  }
+  if (route === 'social') {
+    const {platform,action} = await input(request, 64);
+    if (!['github','instagram','youtube','x','discord'].includes(platform) ||
+        !(action === 'open' || (action === 'copy' && platform === 'discord'))) {
+      return json({ error: 'Invalid interaction.' },400);
+    }
+    const db = await env.connectClient();
+    const { error } = await db.rpc('record_social_action', { p_platform:platform, p_action:action });
+    return error ? json({ error: 'Unavailable.' },503) : json({ ok:true });
   }
   if (route === 'view') {
     await input(request, 64);

@@ -1,3 +1,4 @@
+import { platforms } from './profile-content.js?v=flow';
 import { request } from './connect.js?v=dec-2';
 
 export function manageTraffic(owner) {
@@ -8,7 +9,45 @@ export function manageTraffic(owner) {
   const ranges = panel.querySelectorAll('.traffic-range button');
   const fmt = value => value.toLocaleString('en-US');
   let range = '24h', sequence = 0;
-  function draw({ points, total }) {
+  function drawSocial(rows) {
+    const counts = Object.entries(platforms).map(([key,platform])=>{
+      const actions = rows.filter(row=>row.platform===key);
+      const opens = actions.find(row=>row.action==='open')?.period || 0;
+      const copies = actions.find(row=>row.action==='copy')?.period || 0;
+      const lifetime = actions.reduce((sum,item)=>sum+item.total,0);
+      return {key,label:platform.label,opens,copies,lifetime,period:opens+copies};
+    }).sort((a,b)=>b.period-a.period);
+    const peak = Math.max(1, counts[0].period);
+    $('#social-period').textContent = range;
+    $('#social-counts').replaceChildren(...counts.map(item=>{
+      const li = document.createElement('li');
+      const name = document.createElement('span');
+      name.dataset.profile = item.key;
+      const icon = document.createElement('i');
+      icon.className = 'platform-logo logo-'+item.key;
+      const track = document.createElement('span'), fill = document.createElement('i');
+      track.className = 'social-meter';
+      fill.style.width = (100*item.period/peak)+'%';
+      track.append(fill);
+      name.append(icon,item.label,track);
+      li.append(name);
+      const field = (title,value)=>{
+        const span = document.createElement('span');
+        span.textContent = value == null ? '—' : fmt(value);
+        span.setAttribute('aria-label',title+' '+span.textContent);
+        li.append(span);
+      };
+      field('Clicks',item.opens);
+      field('Copies',item.key==='discord'?item.copies:null);
+      field('All time interactions',item.lifetime);
+      return li;
+    }));
+    const total = key => fmt(counts.reduce((sum,item)=>sum+item[key],0));
+    $('#social-summary').textContent = total('opens')+' link clicks · '+total('copies')+' copies · '+total('period')+' interactions';
+  }
+  function draw({ points, total, social }) {
+    if (Array.isArray(social)) drawSocial(social);
+    else $('#social-summary').textContent = 'Social data unavailable. Refresh to retry.';
     const axis = $('#traffic-axis');
     const peak = Math.max(1, ...points.map(p => p.views));
     const time = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Riyadh', day: 'numeric', month: 'short',
@@ -48,6 +87,9 @@ export function manageTraffic(owner) {
   async function update(reset = false) {
     const current = ++sequence;
     if (reset) {
+      $('#social-counts').replaceChildren();
+      $('#social-summary').textContent = '';
+      $('#social-period').textContent = range;
       plot.replaceChildren();
       $('#traffic-axis').replaceChildren();
       $('#period-views').textContent = '—';

@@ -1,3 +1,4 @@
+import { enter } from './page-motion.js';
 import { request, transfer, getSession, clearSession, showFiles } from './connect.js?v=dec-2';
 
 if (self !== top) throw Error('Open this page directly.');
@@ -76,5 +77,5 @@ document.querySelector('#exit').onclick = async () => {
 refresh.onclick = load;
 window.addEventListener('pagehide', () => list.replaceChildren());
 window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
-if (token) load();
+if (token) { enter(document.querySelector('.workspace-surface')); load(); }
 else leave();
