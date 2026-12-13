@@ -7,9 +7,9 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Admin Panel · MqR</title>
   <link rel="preconnect" href="https://ebufvcuxcypoxwbvcbjg.supabase.co" crossorigin>
-  <link rel="stylesheet" href="profile.css?v=pointer-idle-1">
-  <link rel="stylesheet" href="connect.css">
-  <script type="module" src="editor.js?v=connect-1"></script>
+  <link rel="stylesheet" href="profile.css?v=dec-2">
+  <link rel="stylesheet" href="connect.css?v=dec-2">
+  <script type="module" src="editor.js?v=dec-2"></script>
 </head>
 <body>
   <div class="site editor-site">
@@ -112,6 +112,23 @@
         <p id="devices-status" role="status"></p>
         <ul id="device-list"></ul>
       </section>
+      <section id="traffic" hidden aria-labelledby="traffic-heading">
+        <header class="file-heading">
+          <h2 id="traffic-heading">Homepage visits</h2>
+          <div class="traffic-range" aria-label="Time range" role="group">
+            <button type="button" aria-pressed="true">24h</button><button type="button" aria-pressed="false">7d</button><button type="button" aria-pressed="false">30d</button>
+          </div>
+        </header>
+        <div class="traffic-stats">
+          <div><strong id="period-views">—</strong><span>Selected period</span></div>
+          <div><strong id="total-views">—</strong><span>All time</span></div>
+          <button type="button" id="traffic-refresh" class="connect-button">Refresh ↻</button>
+        </div>
+        <p id="traffic-label" role="status"></p>
+        <div id="traffic-plot" role="group" aria-label="Views over time"></div>
+        <div id="traffic-axis"></div>
+        <p class="file-note">Homepage loads, including refreshes · Riyadh time · Updates every minute</p>
+      </section>
       <section id="connect-panel" aria-labelledby="connect-heading" hidden>
         <header class="file-heading">
           <h2 id="connect-heading">Connect</h2>
@@ -134,11 +151,27 @@
             <label>New password<input id="reset-password" type="password" autocomplete="new-password" minlength="12" maxlength="72" required></label>
             <button class="access-button" type="submit">Update and sign out guest</button>
           </form>
+          <p id="guest-summary" class="file-note"></p>
+          <form class="guest-row limits" id="account-policy" method="post">
+            <label>Account expires<input type="datetime-local" name="until"></label>
+            <label>Account download limit<input type="number" min="1" max="1000000" name="max" placeholder="Unlimited"></label>
+            <button class="connect-button">Save limits</button>
+          </form>
+          <p class="file-note">Dates use your local time. Leave blank for no expiry or limit. Limits include past downloads.</p>
           <form class="guest-row" id="guest-upload" method="post">
-            <label>Upload files · 25 MB each<input type="file" id="guest-files" multiple required></label>
+            <label id="drop-files">Drop files here or choose files · 25 MB each<input type="file" id="guest-files" multiple required></label>
+            <label>Files expire<input type="datetime-local" name="until"></label>
+            <label>Limit per file<input name="max" type="number" min="1" max="1000000" placeholder="Unlimited"></label>
+            <label class="share-check"><input type="checkbox" name="only"> Only via one-time link</label>
             <button type="submit" class="access-button">Upload ↑</button>
           </form>
+          <progress id="upload-progress" max="100" value="0" hidden></progress>
+          <div id="sharing" hidden>
+            <label>One-time link · Requires guest login · Valid up to 24 hours<input id="share-url" readonly></label>
+            <button type="button" id="copy-share" class="connect-button">Copy link</button>
+          </div>
           <ul class="file-list" id="guest-list"></ul>
+          <details class="history"><summary>Download history · Last 50 starts</summary><ol id="downloads-log"></ol></details>
         </div>
       </section>
     </main>

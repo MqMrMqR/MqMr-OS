@@ -1,10 +1,11 @@
 import { isLocalPreview } from './preview-mode.js';
-import { manageConnect } from './connect-admin.js';
+import { manageTraffic } from './traffic.js';
+import { manageConnect } from './connect-admin.js?v=dec-2';
 import { isOwner, lockOwner, onLocalLock, verifiedOwnerClient } from './mail-access.js?v=integrity-1';
 import { loadProfileRecord, platforms, profileChangeKey, saveProfile } from './profile-content.js?v=profile-2';
 import { manageDevices } from './device-client.js?v=integrity-1';
 import { appearanceLimits, applyAppearance, colorGroups, normalizeAppearance, renderTitle, socialColorLabels } from './profile-appearance.js?v=profile-2';
-import { bindProfileDetails } from './profile-details.js?v=pointer-idle-1';
+import { bindProfileDetails } from './profile-details.js?v=dec-2';
 import { cursorTrail } from './cursor-trail.js';
 import { presetPalette, presetTextKeys, themePresets } from './profile-themes.js?v=color-studies';
 
@@ -175,6 +176,7 @@ async function init() {
       showEditor(record);
       manageDevices(editClient);
       manageConnect(editClient);
+      manageTraffic(editClient);
       return;
     }
 
@@ -293,7 +295,7 @@ function accountRow(key, link) {
   const heading = document.createElement('div');
   heading.className = 'account-heading';
   const image = document.createElement('img');
-  const defaultPhoto = 'profiles/' + existingPhotos[key] + '.webp';
+  const defaultPhoto = key === 'x' ? 'profiles/x-hd.jpg' : 'profiles/' + existingPhotos[key] + '.webp';
   image.src = link.photo || defaultPhoto;
   image.alt = '';
   const name = document.createElement('strong');
@@ -469,7 +471,7 @@ lock.addEventListener('click', async () => {
   if (saving || (dirty && !confirm('Lock the editor and discard the unsaved changes?'))) return;
   form.hidden = true;
   $('#devices-panel').hidden = true;
-  $('#connect-panel').hidden = true;
+  $('#connect-panel').hidden = $('#traffic').hidden = true;
   reload.hidden = true;
   lock.disabled = true;
   locking = true;
@@ -491,6 +493,6 @@ lock.addEventListener('click', async () => {
 });
 
 window.addEventListener('beforeunload', event => { if (dirty) { event.preventDefault(); event.returnValue = true; } });
-window.addEventListener('pagehide', () => { form.hidden = true; $('#connect-panel').hidden = true; });
+window.addEventListener('pagehide', () => { form.hidden = true; $('#connect-panel').hidden = $('#traffic').hidden = true; });
 window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
 init();
