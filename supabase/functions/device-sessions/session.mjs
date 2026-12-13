@@ -1,3 +1,5 @@
+import { connect } from './connect.mjs';
+
 const owner = '5922fd59-f07a-4ec9-8939-abc615b7c640';
 const email = 'mqmrpc@gmail.com';
 const prefix = '/api/device-session/';
@@ -222,6 +224,7 @@ async function saveProfile(request, env, token) {
 }
 
 const allowedMethods = {
+  connect: 'POST', 'connect-admin': 'POST',
   capability: 'GET', status: 'GET', devices: 'GET', remember: 'POST', revoke: 'POST',
   lock: 'POST', mail: 'POST', profile: 'POST', 'profile-settings': 'GET'
 };
@@ -250,6 +253,16 @@ async function handle(request, env, context) {
     return json({ locked: true }, 200, { 'Set-Cookie': cookie('', 0) });
   }
   const bearer = request.headers.get('Authorization')?.match(/^Bearer ([A-Za-z0-9._-]+)$/)?.[1];
+  if (route === 'connect' || route === 'connect-admin') {
+    const admin = route === 'connect-admin';
+    if (admin) {
+      const row = !bearer && hash && await findDevice(env, hash);
+      const jwt = bearer || (row && await activeToken(row, env));
+      if (!jwt || !await verifyBearer(jwt, env)) throw new HttpError(401, 'Owner verification required.');
+    }
+    const body = await input(request, 4096);
+    return connect(await env.connectClient(), body, admin, cookieHash, json, email);
+  }
   if (route === 'remember') {
     const claims = bearer && await verifyBearer(bearer, env, true);
     if (!claims) throw new HttpError(403, 'Verify your password and authenticator again to remember this device.');

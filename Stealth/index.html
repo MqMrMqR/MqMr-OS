@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'self'; object-src 'none'; form-action 'none'; img-src 'self' data:; style-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js; connect-src 'self' https://ebufvcuxcypoxwbvcbjg.supabase.co">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <base href="/">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="same-origin">
+  <title>Connect</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="profile.css?v=profile-recovery-1">
+  <link rel="stylesheet" href="connect.css">
+  <script type="module" src="access.js?v=connect-1"></script>
+</head>
+<body class="stealth">
+  <main class="masthead-actions">
+    <button class="connect-button" type="button" id="open-connect">Connect</button>
+    <button class="access-button" type="button" id="open-access">Access</button>
+  </main>
+  <dialog id="access" aria-labelledby="access-title">
+    <div class="dialog-heading">
+      <h2 id="access-title">Private inbox</h2>
+      <button class="close-button" id="close-access" type="button" aria-label="Close">×</button>
+    </div>
+    <p id="access-hint" class="dialog-hint" hidden></p>
+    <form id="access-form" method="post">
+      <div id="email-field">
+        <label for="email">Email</label>
+        <input type="email" id="email" autocomplete="username" required>
+      </div>
+      <label for="password" id="password-label">Password</label>
+      <input type="password" id="password" autocomplete="current-password" maxlength="1024" required>
+      <label class="check-row" id="remember-field" hidden><input type="checkbox" id="remember-device"> Remember this device for 14 days</label>
+      <button class="access-button unlock-button" id="unlock" type="submit">Continue</button>
+    </form>
+    <button class="access-button unlock-button" id="enroll" type="button" hidden>Set up authenticator</button>
+    <form id="verify-form" method="post" hidden>
+      <div id="authenticator-setup" hidden>
+        <p>Scan this code with an authenticator app. You’ll use that app to sign in next time.</p>
+        <img id="authenticator-qr" alt="Authenticator setup QR code" width="160" height="160">
+        <details><summary>Enter the setup key manually</summary><p><code id="authenticator-key"></code></p></details>
+      </div>
+      <label for="verification-code">Verification code</label>
+      <input type="text" id="verification-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required>
+      <button class="access-button unlock-button" id="verify" type="submit">Verify</button>
+    </form>
+    <p id="access-status" class="access-status" role="status"></p>
+  </dialog>
+</body>
+</html>

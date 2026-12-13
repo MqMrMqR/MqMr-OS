@@ -1,0 +1,32 @@
+.stealth, .download-page { background: var(--panel); min-height: 100dvh; }
+.stealth { display: grid; place-items: center; }
+.stealth main { padding: 6px; gap: 6px; background: var(--nav-surface); border: 1px solid var(--line); border-radius: 100px; }
+.stealth main button { min-height: 44px; padding-inline: clamp(1rem, 5vw, 1.6rem); font-size: 1rem; }
+.download-page main { width: min(100%, 46rem); margin: 0 auto; padding: clamp(1rem, 6vh, 4rem) .6rem; }
+.download-page header { margin-bottom: clamp(3.5rem, 11vh, 7rem); border-bottom: 1px solid var(--line); padding-bottom: 1rem; }
+.file-heading, .file-list li, .guest-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.file-heading { flex-wrap: wrap; }
+.file-heading :is(h1,h2), .file-path { font-family: var(--mono); margin: 0; }
+.file-path { color: var(--yellow); }
+.file-heading h1 { font-size: clamp(1.5rem, 5vw, 2.3rem); letter-spacing: -.05em; }
+.file-note, .file-list small { color: var(--muted); font-size: .9rem; }
+.file-status { color: var(--yellow); font: .88rem/1.55 var(--mono); overflow-wrap: anywhere; }
+.file-list { padding: 0; list-style: none; border-top: 1px solid var(--line); margin-top: 1.5rem; }
+.file-list li { padding: 1.1rem 0; border-bottom: 1px solid var(--line); }
+.file-list div { min-width: 0; overflow-wrap: anywhere; }
+.file-list bdi { font: 600 1rem/1.4 var(--mono); }
+.file-list small { display: block; margin-top: .3rem; }
+.file-list button { flex: none; color: var(--purple); min-height: 44px; }
+#connect-panel { margin-top: 2.5rem; padding-top: 2rem; border-top: 1px solid var(--line); }
+#connect-panel h2 { color: var(--yellow); font-size: 1.2rem; }
+.guest-row { align-items: end; flex-wrap: wrap; margin: 1.25rem 0; }
+.guest-row label { flex: 1 1 14rem; min-width: 0; margin: 0; font-size: .9rem; }
+.guest-row select { display: block; width: 100%; background: #1b1a1d; border: 1px solid #444148; color: inherit; border-radius: 6px; margin-top: .3rem; padding: .6rem; font: inherit; }
+.guest-row :is(button,select,input) { min-height: 44px; }
+#guest-tools { margin-top: 1.5rem; border-top: 1px solid var(--line); }
+#guest-files::file-selector-button { color: var(--purple); background: transparent; border: 0; border-inline-end: 1px solid #504b56; padding-right: .85rem; margin-right: .85rem; cursor: pointer; font: inherit; }
+@media (max-width: 36rem) {
+  .guest-row label { flex-basis: 100%; }
+  .guest-row button { flex: 1 auto; }
+  .file-list button { padding-inline: .55rem; }
+}

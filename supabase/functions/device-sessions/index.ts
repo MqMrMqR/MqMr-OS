@@ -1,5 +1,12 @@
 import session from './session.mjs';
 
+async function connectClient() {
+  const { createClient } = await import('npm:@supabase/supabase-js@2.119.2');
+  return createClient(Deno.env.get('SUPABASE_URL')!, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+  });
+}
+
 const siteOrigin = 'https://mqmr.bio';
 const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const encoder = new TextEncoder();
@@ -13,6 +20,7 @@ async function configuration() {
     info: encoder.encode('mqr/device-session-credentials/v1')
   }, material, 256);
   return {
+    connectClient,
     SITE_ORIGIN: siteOrigin,
     SUPABASE_URL: Deno.env.get('SUPABASE_URL')!,
     SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_3UET6C2bQ5vwSE8wzTY5Tw_jt2NiAvJ',

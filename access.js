@@ -1,6 +1,7 @@
 import { isLocalPreview } from './preview-mode.js';
 import { deviceSessionsAvailable, hasRememberedHint, rememberDevice, rememberedOwnerClient } from './device-client.js?v=integrity-1';
-import { allowTabSession, hasTabSession, isOwner, mailboxClient, sessionStorageKey } from './mail-access.js?v=integrity-1';
+import { allowTabSession, hasTabSession, isOwner, mailboxClient, ownerEmail, sessionStorageKey } from './mail-access.js?v=integrity-1';
+import { signInGuest } from './connect.js';
 
 if (window.self !== window.top) throw new Error('Open MqR directly to sign in.');
 
@@ -21,6 +22,14 @@ let factorId;
 let pendingFactor;
 let challengeRequest;
 let accessOpening = 0;
+let canRemember = false;
+
+function updateRemember() {
+  const guest = editor && email.value.trim().toLowerCase() !== ownerEmail;
+  $('#remember-field').hidden = guest || !canRemember;
+  if (guest) $('#remember-device').checked = false;
+}
+email.addEventListener('input', updateRemember);
 
 function openAccess(forEditor) {
   if (dialog.open || busy) return;
@@ -35,8 +44,9 @@ function openAccess(forEditor) {
   hint.hidden = !isLocalPreview || editor;
   hint.textContent = hint.hidden ? '' : 'Use a sample password to open the inbox preview.';
   if (!isLocalPreview) {
-    mailboxClient().catch(() => {});
-    deviceSessionsAvailable().then(available => { $('#remember-field').hidden = !available; });
+    updateRemember();
+    if (!editor) mailboxClient().catch(() => {});
+    deviceSessionsAvailable().then(available => { canRemember = available; updateRemember(); });
   }
   dialog.showModal();
   (email.required && !email.value ? email : password).focus();
@@ -138,6 +148,15 @@ form.addEventListener('submit', async event => {
 
   setBusy(true);
   try {
+    if (editor && email.value.trim().toLowerCase() !== ownerEmail) {
+      try {
+        await signInGuest(email.value, password.value);
+        location.replace('/downloads.html');
+      } catch (error) {
+        status.textContent = error.message;
+      }
+      return;
+    }
     const mailbox = await mailboxClient();
     const { data, error } = await mailbox.auth.signInWithPassword({
       email: email.value.trim(),

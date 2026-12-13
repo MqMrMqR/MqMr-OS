@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src data:">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="same-origin">
+  <title>Downloads</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="profile.css?v=profile-recovery-1">
+  <link rel="stylesheet" href="connect.css">
+  <script type="module" src="downloads.js"></script>
+</head>
+<body class="download-page">
+  <main>
+    <header class="file-heading">
+      <span class="file-path">~/connect</span>
+      <button id="exit" class="connect-button" type="button">Sign out ↗</button>
+    </header>
+    <div class="file-heading">
+      <h1>Downloads</h1>
+      <button class="connect-button" id="refresh" type="button">Refresh ↻</button>
+    </div>
+    <p class="file-status" role="status" id="download-status">Checking access…</p>
+    <ul class="file-list" id="downloads"></ul>
+  </main>
+</body>
+</html>

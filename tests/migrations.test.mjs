@@ -3,17 +3,21 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
+import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 
 const migrations = new URL('../supabase/migrations/', import.meta.url);
 
 test('fresh schema replay, owner-only writes, conflict guard and lazy attachments', async () => {
-  const db = new PGlite({ extensions: { pg_trgm } });
+  const db = new PGlite({ extensions: { pg_trgm, pgcrypto } });
   try {
     // Hosted Supabase creates these roles and Auth objects before project migrations run.
     await db.exec(`
       create role anon;
       create role authenticated;
       create role service_role bypassrls;
+      create schema extensions;
+      create extension pgcrypto with schema extensions;
+      grant usage on schema extensions to service_role;
       create schema auth;
       create schema vault;
       create table vault.secrets (id uuid default gen_random_uuid(), name text unique, secret text);
@@ -40,6 +44,17 @@ test('fresh schema replay, owner-only writes, conflict guard and lazy attachment
       '[{"id":"1","name":"note.txt","data":"aGk="}]'::jsonb)`, [id]);
     await db.exec(`insert into public.mail_messages(provider_id,direction,sender,recipients,html_body,unread,subject)
       values ('html','inbound','billing@example.test',array['other@mqmr.bio'],'<div>Internal <b>billing</b> for جدة</div>',false,'Notice')`);
+    await db.exec('set role authenticated');
+    await assert.rejects(db.query("select * from public.connect_accounts"), { code: '42501' });
+    await assert.rejects(db.query("select public.connect_login('test','test','test')"), { code: '42501' });
+    await db.exec('set role service_role');
+    const login = async password => (await db.query("select public.connect_login('guest@example.test',$1,repeat('a',64)) ok", [password])).rows[0].ok;
+    const account = (await db.query("select public.connect_password('guest@example.test','temporary password') id")).rows[0].id;
+    assert.equal(await login('temporary password'), true);
+    await db.query("select public.connect_password('', 'rotated password', $1)", [account]);
+    assert.equal((await db.query("select session_hash from public.connect_accounts")).rows[0].session_hash, null);
+    for (let i = 0; i < 5; i++) assert.equal(await login('temporary password'), false);
+    assert.equal(await login('rotated password'), false);
     await db.exec('set role authenticated');
     await setClaims({ ...owner, aal: 'aal1', amr: [{ method: 'password' }] });
     await assert.rejects(db.query("insert into public.profile_homepage(payload) values ('{}')"), { code: '42501' });
