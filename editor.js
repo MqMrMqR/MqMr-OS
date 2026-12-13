@@ -1,14 +1,15 @@
-import { createStudio } from './studio.js?v=frames';
+import { enter, saveMotion } from './page-motion.js';
+import { createStudio } from './studio.js?v=flow';
 import { isLocalPreview } from './preview-mode.js';
-import { manageTraffic } from './traffic.js?v=studio';
+import { manageTraffic } from './traffic.js?v=flow';
 import { manageConnect } from './connect-admin.js?v=studio';
 import { isOwner, lockOwner, onLocalLock, verifiedOwnerClient } from './mail-access.js?v=integrity-1';
-import { loadProfileRecord, platforms, profileChangeKey, saveProfile } from './profile-content.js?v=studio';
+import { loadProfileRecord, platforms, profileChangeKey, saveProfile } from './profile-content.js?v=flow';
 import { manageDevices } from './device-client.js?v=integrity-1';
-import { appearanceLimits, applyAppearance, colorGroups, normalizeAppearance, renderTitle, socialColorLabels } from './profile-appearance.js?v=studio';
-import { bindProfileDetails } from './profile-details.js?v=frames';
+import { appearanceLimits, applyAppearance, colorGroups, normalizeAppearance, renderTitle, socialColorLabels } from './profile-appearance.js?v=flow';
+import { bindProfileDetails } from './profile-details.js?v=flow';
 import { cursorTrail } from './cursor-trail.js?v=frames';
-import { presetPalette, presetTextKeys, themePresets } from './profile-themes.js?v=studio';
+import { presetPalette, presetTextKeys, themePresets } from './profile-themes.js?v=flow';
 
 const $ = selector => document.querySelector(selector);
 const form = $('#profile-editor');
@@ -142,6 +143,8 @@ function appearanceInputs() {
     wordSpacing: sliders.wordSpacing.input.valueAsNumber,
     handleGap: sliders.handleGap.input.valueAsNumber,
     trail: $('#edit-trail').checked,
+    footer: $('#edit-footer').value,
+    pageMotion: {style: $('#page-motion').value,duration: $('#page-duration').valueAsNumber},
     logoMotion: $('#logo-motion').value,
     colors: values,
     social: Object.fromEntries(Object.keys(platforms).map(key => [key, Object.fromEntries(
@@ -221,6 +224,9 @@ function showEditor(record, restoring = false) {
   sliders.endingDelay.input.value = appearance.ending.delay;
   sliders.wordSpacing.input.value = appearance.wordSpacing;
   sliders.handleGap.input.value = appearance.handleGap;
+  $('#edit-footer').value = appearance.footer;
+  $('#page-motion').value = appearance.pageMotion.style;
+  $('#page-duration').value = appearance.pageMotion.duration;
   $('#logo-motion').value = appearance.logoMotion;
   colorValues(appearance);
     $('#edit-links').replaceChildren();
@@ -229,7 +235,9 @@ function showEditor(record, restoring = false) {
     form.hidden = false;
   updatePreview();
     if (restoring) return;
+    saveMotion(appearance.pageMotion);
     studio.start(editClient, isLocalPreview);
+    enter($('.editor-layout'),appearance.pageMotion);
     lock.hidden = false;
     reload.hidden = true;
     setDirty(false);
@@ -279,7 +287,9 @@ function updatePreview(animate = false) {
   }));
   applyAppearance(themePreview, appearance);
   previewTrail(appearance);
-  updateProfileDetails($('#edit-name').value);
+  updateProfileDetails($('#edit-name').value,appearance.footer);
+  $('#duration-value').value = appearance.pageMotion.duration + ' ms';
+  $('#page-duration').disabled = $('#play-page').disabled = appearance.pageMotion.style === 'off';
 }
 
 function updatePresetSelection(appearance) {
@@ -425,6 +435,14 @@ function accountRow(key, link) {
   return row;
 }
 
+function previewTransition(event) {
+  if (event.currentTarget.id==='play-page' && matchMedia('(max-width:740px)').matches) {
+    $('.workspace-scroll').scrollTop = 0;
+    $('.appearance-preview').scrollTop = 0;
+  }
+  enter(themePreview.querySelector('.preview-surface'),appearanceInputs().pageMotion);
+}
+$('#page-motion').onchange = $('#page-duration').onchange = $('#play-page').onclick = previewTransition;
 let animationTimer;
 $('#logo-motion').addEventListener('change', () => {
   const logo = themePreview.querySelector('.wordmark');
@@ -479,6 +497,7 @@ form.addEventListener('submit', async event => {
   controls.forEach(control => { control.disabled = true; });
   try {
     revision = await saveProfile(editorSnapshot(), editClient, revision);
+    saveMotion(appearanceInputs().pageMotion);
     studio.saved();
     setDirty(false);
     reload.hidden = true;

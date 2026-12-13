@@ -1,10 +1,18 @@
-import { loadProfileRecord, platforms, profileChangeKey } from './profile-content.js?v=studio';
-import { applyAppearance, normalizeAppearance, renderTitle, titleText } from './profile-appearance.js?v=studio';
-import { bindProfileDetails } from './profile-details.js?v=studio';
+import { enter, saveMotion } from './page-motion.js';
+import { loadProfileRecord, platforms, profileChangeKey } from './profile-content.js?v=flow';
+import { applyAppearance, normalizeAppearance, renderTitle, titleText } from './profile-appearance.js?v=flow';
+import { bindProfileDetails } from './profile-details.js?v=flow';
 import { cursorTrail } from './cursor-trail.js';
 
 const site = document.querySelector('.profile-home');
-const updateProfileDetails = bindProfileDetails(site);
+function track(platform,action) {
+  if (location.hostname !== 'mqmr.bio') return;
+  fetch('/api/device-session/social', {method:'POST', credentials:'omit', referrerPolicy:'same-origin',
+    headers:{'Content-Type':'application/json'},body:JSON.stringify({platform,action}),keepalive:true}).catch(()=>{});
+}
+const updateProfileDetails = bindProfileDetails(site,{onCopy:()=>track('discord','copy')});
+enter(site);
+window.addEventListener('pageshow',event=>{ if (event.persisted) enter(site); });
 updateProfileDetails('Ethan');
 const title = document.querySelector('#name');
 const setTrail = cursorTrail(site, document.querySelector('#cursor-trail'));
@@ -45,6 +53,13 @@ let retryTimer;
 const loadError = document.querySelector('.profile-load-error');
 const retryButton = loadError.querySelector('button');
 const list = document.querySelector('.profile-list');
+function countLink(event) {
+  const link = event.target.closest('a[data-profile][href]');
+  if (!link || event.defaultPrevented || link.closest('[hidden]')) return;
+  if (event.type==='click' ? event.button===0 : event.button===1) track(link.dataset.profile,'open');
+}
+list.addEventListener('click',countLink);
+list.addEventListener('auxclick',countLink);
 const originalPhotos = Object.fromEntries([...list.querySelectorAll('[data-profile]')]
   .map(anchor => [anchor.dataset.profile, anchor.querySelector('.profile-photo').getAttribute('src')]));
 
@@ -99,7 +114,8 @@ async function refreshProfile(retry = true) {
       anchor.querySelector('.profile-photo').src = link.photo || originalPhotos[key];
     });
     document.querySelector('.profiles').hidden = profile.order.every(key => profile.links[key].hidden);
-    updateProfileDetails(profile.name);
+    saveMotion(profile.appearance.pageMotion);
+    updateProfileDetails(profile.name,profile.appearance.footer);
     revision = record.revision;
   } catch {
     if (revision === undefined) {

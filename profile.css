@@ -419,22 +419,40 @@ body.profile-design { --frame: clamp(8px, 2.1vw, 10px); }
   :is(.profile-home, .preview-surface, .stealth, .workspace-surface)::after { display: none; }
 }
 
-.profile-list li:has(> .profile-copy) { position: relative; }
-.profile-list li:has(> .profile-copy) .profile::after { margin-inline-start: 3rem; }
-.profile-copy {
-  position: absolute;
-  inset-inline-end: 1.85rem;
-  top: 50%;
-  transform: translateY(-50%);
-  min-inline-size: 2.75rem;
-  min-block-size: 2.75rem;
-  color: var(--focus-color);
-  background: transparent;
-  border: 0;
-  border-radius: .4rem;
-}
-.profile-copy:hover { background: color-mix(in srgb, var(--focus-color) 10%, transparent); }
 
+.profile-signature { min-width:0; overflow-wrap:anywhere; white-space:pre-wrap; }
+.profile-clock { flex:none; white-space:nowrap; }
+.profile-list li:has(> .profile-copy) { display:grid; grid-template-columns:minmax(0,1fr); align-items:center; }
+.profile-list li:has(> .profile-copy) > * { grid-area:1/1; }
+.profile-list li:has(> .profile-copy) .profile::after { margin-inline-start:3rem; }
+.profile-copy {
+  z-index:1;
+  justify-self:end;
+  margin-inline-end:1.9rem;
+  inline-size:2.75rem;
+  block-size:2.75rem;
+  color:var(--copy-color,var(--focus-color));
+  font:500 1.15rem/1 var(--mono);
+  background:transparent;
+  border:0;
+  border-radius:.6rem;
+}
+.profile-copy:is(:hover,:focus-visible) { background:color-mix(in srgb,currentColor 12%,transparent); }
+.profile-copy[data-copied] { color:var(--alias-text); }
+.profile-list li:has(> .profile-copy:is(:hover,:focus-visible)) .profile {
+  background:color-mix(in srgb,var(--social-accent) 8%,transparent);
+}
+.profile-list li:has(> .profile-copy:is(:hover,:focus-visible)) .profile strong { color:var(--social-label); }
+@media (prefers-reduced-motion:no-preference) {
+  .profile-copy { transition:transform .18s ease, background .16s, color .16s, scale .16s; }
+  .profile-list li:is(:hover,:focus-within) .profile-copy {
+    transform:translate(calc(4px + var(--copy-x,0px)),var(--copy-y,0px));
+  }
+  .profile-copy:is(:hover,:focus-visible) { scale:1.1; }
+  .profile-copy:active { scale:.92; }
+  .profile-design li:has(> .profile-copy:is(:hover,:focus-visible)) .profile > * { transform:translateX(4px); }
+  .profile-design li:has(> .profile-copy:is(:hover,:focus-visible)) .profile::after { transform:translate(3px,-3px); }
+}
 .profile-avatar:disabled { cursor: default; opacity: 1; }
 
 .stealth { position: relative; isolation: isolate; }

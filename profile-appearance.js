@@ -1,3 +1,4 @@
+import { normalizeMotion } from './page-motion.js';
 export const colorGroups = {
   'Title and intro': {
     'name-text': ['Name', '#a5d6ff'],
@@ -76,6 +77,8 @@ export function normalizeAppearance(value, legacySemicolon) {
     },
     wordSpacing: bounded(value?.wordSpacing, appearanceLimits.wordSpacing, 0),
     handleGap: bounded(value?.handleGap, appearanceLimits.handleGap, 60),
+    pageMotion: normalizeMotion(value?.pageMotion),
+    footer: typeof value?.footer==='string' ? value.footer.replace(/[\r\n\t]/g,' ').slice(0,96) : '',
     trail: value?.trail !== false,
     logoMotion: ['slide','flip','spring','focus','wipe','still'].includes(value?.logoMotion) ? value.logoMotion : 'fade',
     colors: colors(value?.colors, palette),
@@ -91,6 +94,7 @@ export function applyAppearance(element, appearance) {
   element.style.setProperty('--handle-gap', appearance.handleGap / 100 + 'em');
   for (const [key, value] of Object.entries(appearance.colors)) element.style.setProperty('--' + key, value);
   for (const row of element.querySelectorAll('[data-profile]')) {
+    if (row.dataset.profile === 'discord') row.parentElement.style.setProperty('--copy-color',appearance.social.discord.label);
     for (const [key, value] of Object.entries(appearance.social[row.dataset.profile])) {
       row.style.setProperty('--social-' + key, value);
     }

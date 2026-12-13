@@ -78,3 +78,28 @@ body:not([data-section=files]) #connect-panel,body:not([data-section=security]) 
  .studio-top .access-button { font-size:.75rem; padding:.48rem; }
  .metrics strong { font-size:1.05rem; }
 }
+
+#footer-guide { margin:-.35rem 0 1.2rem; font-size:.8rem; color:var(--muted); }
+.page-transitions { margin-block:1rem; padding-top:1rem; border-block:1px solid var(--line); }
+.page-transitions > div:first-child { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; margin-bottom:1rem; }
+.page-transitions > div:first-child label { margin:0; }
+#play-page { font-size:.8rem; padding:.5rem; color:var(--purple); }
+.interactions { margin-top:2rem; padding-top:1.4rem; border-top:1px solid var(--line); font:.9rem var(--mono); }
+#social-period { color:var(--purple); }
+#social-counts { list-style:none; padding:0; margin:.45rem 0; }
+.interaction-head,#social-counts li { display:grid; grid-template-columns:minmax(9rem,1fr) repeat(3,minmax(4rem,12%)); gap:1rem; text-align:right; align-items:center; font-variant-numeric:tabular-nums; }
+.interaction-head { font-size:.78rem; color:var(--muted); margin-top:1.6rem; }
+.interaction-head :first-child { text-align:left; }
+#social-counts li { padding:.95rem 0; border-bottom:1px solid var(--line); }
+#social-counts li > span { min-width:0; overflow-wrap:anywhere; }
+#social-counts li > span:first-child { display:flex; align-items:center; gap:.65rem; text-align:left; color:var(--platform); }
+#social-counts .platform-logo { width:1.05rem; height:1.05rem; flex-basis:1.05rem; }
+.social-meter { display:flex; flex:1; height:4px; background:var(--line); border-radius:4px; overflow:hidden; margin-left:.55rem; }
+.social-meter i { background:currentColor; border-radius:4px; }
+#social-summary { line-height:1.85; color:var(--alias-text); }
+@media (max-width:650px) {
+ .interaction-head,#social-counts li { grid-template-columns:minmax(6rem,1fr) 15% 16% 21%; gap:.35rem; font-size:.75rem; }
+ .social-meter { display:none; }
+ #social-counts li > span:first-child {gap:.3rem;}
+ .interactions .file-note,#social-summary { font-size:.8rem; line-height:1.6; }
+}

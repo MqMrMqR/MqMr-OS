@@ -55,7 +55,7 @@ export async function connect(db, body, admin, hash, json, ownerEmail) {
     }
     if (op === 'traffic') {
       if (!['24h','7d','30d'].includes(body.range)) return bad();
-      return json(result(await db.rpc('home_traffic', { p_range: body.range })));
+      return json(result(await db.rpc('site_traffic', { p_range: body.range })));
     }
     if (op === 'accounts') {
       await ensureBucket(db.storage);

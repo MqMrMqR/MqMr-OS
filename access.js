@@ -1,3 +1,4 @@
+import { enter } from './page-motion.js';
 import { isLocalPreview } from './preview-mode.js';
 import { deviceSessionsAvailable, hasRememberedHint, rememberDevice, rememberedOwnerClient } from './device-client.js?v=integrity-1';
 import { allowTabSession, hasTabSession, isOwner, mailboxClient, ownerEmail, sessionStorageKey } from './mail-access.js?v=integrity-1';
@@ -49,6 +50,7 @@ function openAccess(forEditor) {
     deviceSessionsAvailable().then(available => { canRemember = available; updateRemember(); });
   }
   dialog.showModal();
+  enter(dialog,undefined,true);
   (email.required && !email.value ? email : password).focus();
 }
 

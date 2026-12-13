@@ -103,3 +103,16 @@ test('only supported wordmark motions persist with the profile', () => {
   }
   assert.equal(normalizeAppearance({logoMotion:'unknown'}).logoMotion,'fade');
 });
+
+test('page motion and footer text are bounded and safe for older profiles', () => {
+  const defaults = normalizeAppearance();
+  assert.equal(defaults.footer,'');
+  assert.deepEqual(defaults.pageMotion,{style:'lift',duration:320});
+  for (const style of ['off','lift','fade','reveal','glide','focus','zoom']) {
+    assert.deepEqual(normalizeAppearance({pageMotion:{style,duration:490}}).pageMotion,{style,duration:490});
+  }
+  assert.deepEqual(normalizeAppearance({pageMotion:{style:'constructor',duration:980}}).pageMotion,{style:'lift',duration:650});
+  assert.equal(normalizeAppearance({pageMotion:{duration:1}}).pageMotion.duration,140);
+  assert.equal(normalizeAppearance({footer:'{name} · {year}'}).footer,'{name} · {year}');
+  assert.equal(normalizeAppearance({footer:'a'.repeat(200)}).footer.length,96);
+});

@@ -298,3 +298,20 @@ test('Connect scopes lists and transfers to each guest, separately from MFA admi
   }
   assert.equal((await hit({ op: 'list', token: 'x'.repeat(72) })).status, 401);
 });
+
+test('social counters accept platform actions only from the site and never forward visitor data',async()=>{
+  const calls=[];
+  const hit = (platform,action,origin=env.SITE_ORIGIN)=>worker.fetch(new Request(env.SITE_ORIGIN+'/api/device-session/social',{
+    method:'POST',headers:{'Content-Type':'application/json',Origin:origin},
+    body: JSON.stringify({platform,action})
+  }),{...env,connectClient:async()=>({rpc(...args){calls.push(args);return {error:null};}})},{});
+  assert.equal((await hit('github','open','https://other.example')).status,403);
+  assert.equal((await hit('github','copy')).status,400);
+  assert.equal((await hit('other','open')).status,400);
+  assert.equal((await hit('discord','copy')).status,200);
+  assert.equal((await hit('x','open')).status,200);
+  assert.deepEqual(calls,[
+    ['record_social_action',{p_platform:'discord',p_action:'copy'}],
+    ['record_social_action',{p_platform:'x',p_action:'open'}]
+  ]);
+});
