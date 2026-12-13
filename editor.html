@@ -8,7 +8,8 @@
   <title>Admin Panel · MqR</title>
   <link rel="preconnect" href="https://ebufvcuxcypoxwbvcbjg.supabase.co" crossorigin>
   <link rel="stylesheet" href="profile.css?v=pointer-idle-1">
-  <script type="module" src="editor.js?v=pointer-idle-1"></script>
+  <link rel="stylesheet" href="connect.css">
+  <script type="module" src="editor.js?v=connect-1"></script>
 </head>
 <body>
   <div class="site editor-site">
@@ -110,6 +111,35 @@
         <h2 id="devices-heading">Remembered devices</h2>
         <p id="devices-status" role="status"></p>
         <ul id="device-list"></ul>
+      </section>
+      <section id="connect-panel" aria-labelledby="connect-heading" hidden>
+        <header class="file-heading">
+          <h2 id="connect-heading">Connect</h2>
+          <button class="connect-button" id="refresh-guests" type="button">Refresh ↻</button>
+        </header>
+        <p class="file-note">Each guest can download only the files you assign to their email.</p>
+        <form id="new-guest" method="post" class="guest-row">
+          <label>Guest email<input id="guest-email" autocomplete="off" type="email" required maxlength="254" placeholder="name@example.com"></label>
+          <label>Password<input id="guest-password" autocomplete="new-password" type="password" required minlength="12" maxlength="72" placeholder="At least 12 characters"></label>
+          <button class="access-button" type="submit">Add guest</button>
+        </form>
+        <p role="status" class="file-status" id="guest-status"></p>
+        <div id="guest-tools" hidden>
+          <div class="guest-row">
+            <label>Files for<select id="guest-choice"></select></label>
+            <button class="connect-button" type="button" id="change-password">Change password</button>
+            <button class="connect-button" type="button" id="toggle-guest">Disable</button>
+          </div>
+          <form method="post" id="guest-reset" class="guest-row" hidden>
+            <label>New password<input id="reset-password" type="password" autocomplete="new-password" minlength="12" maxlength="72" required></label>
+            <button class="access-button" type="submit">Update and sign out guest</button>
+          </form>
+          <form class="guest-row" id="guest-upload" method="post">
+            <label>Upload files · 25 MB each<input type="file" id="guest-files" multiple required></label>
+            <button type="submit" class="access-button">Upload ↑</button>
+          </form>
+          <ul class="file-list" id="guest-list"></ul>
+        </div>
       </section>
     </main>
   </div>

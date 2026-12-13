@@ -216,3 +216,72 @@ test('remembered devices require MFA, encrypt tokens, proxy authorized mail, and
   await Promise.all(pending);
   assert.equal(rows.size, 0);
 });
+
+test('Connect scopes lists and signed links to each guest, separately from MFA administration', async () => {
+  const ids = [crypto.randomUUID(), crypto.randomUUID()];
+  const folders = new Map(ids.map(id => [id, []]));
+  const sessions = new Map();
+  const storage = {
+    async createSignedUploadUrl(path) {
+      const [id, name] = path.split('/');
+      folders.get(id).push({ name, metadata: { size: 123 } });
+      return { data: { signedUrl: 'https://storage.example.test/' + path } };
+    },
+    async list(id) { return { data: folders.get(id) }; },
+    async createSignedUrl(path, seconds) {
+      assert.equal(seconds, 60);
+      const [id, key] = path.split('/');
+      if (!folders.get(id)?.some(item => item.name === key)) return { error: true };
+      return { data: { signedUrl: 'https://storage.example.test/' + path + '?token=fixture' } };
+    }
+  };
+  const client = {
+    storage: { from: () => storage, getBucket: async () => ({ data: { public: false } }) },
+    rpc(name, args) {
+      assert.equal(name, 'connect_login');
+      const id = ids[Number(args.p_email[0])];
+      sessions.set(args.p_hash, id);
+      return { data: true };
+    },
+    from() {
+      const query = {};
+      return {
+        select() { return this; },
+        eq(key, value) { query[key] = value; return this; },
+        gt(key) { assert.equal(key, 'expires_at'); return this; },
+        maybeSingle() {
+          if (query.session_hash) assert.equal(query.enabled, true);
+          const id = query.id || sessions.get(query.session_hash);
+          return { data: id && { id } };
+        }
+      };
+    }
+  };
+  globalThis.fetch = async () => Response.json(upstreamUser);
+  const hit = (body, jwt, admin = false) => worker.fetch(new Request(env.SITE_ORIGIN + '/api/device-session/connect' + (admin ? '-admin' : ''), {
+    method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', Origin: env.SITE_ORIGIN,
+      ...(jwt && { Authorization: 'Bearer ' + jwt }) }
+  }), { ...env, connectClient: async () => client }, {});
+  assert.equal((await hit({ op: 'accounts' }, null, true)).status, 401);
+  assert.equal((await hit({ op: 'accounts' }, accessToken({ aal: 'aal1' }), true)).status, 401);
+  const tokens = [];
+  for (const [i, id] of ids.entries()) {
+    const upload = await hit({ op: 'upload', id, name: 'ملف ' + i + '.txt', size: 123 }, accessToken(), true);
+    assert.equal(upload.status, 200);
+    const { token } = await (await hit({ op: 'login', email: i + '@example.test', password: 'fixture' })).json();
+    tokens.push(token);
+  }
+  for (const [i, token] of tokens.entries()) {
+    const other = ids[1 - i];
+    const { files } = await (await hit({ op: 'list', token, id: other })).json();
+    assert.deepEqual(files.map(f => f.name), ['ملف ' + i + '.txt']);
+    const { url } = await (await hit({ op: 'download', key: files[0].key, token })).json();
+    assert.equal(new URL(url).searchParams.get('download'), files[0].name);
+    assert.equal((await hit({ op: 'download', key: folders.get(other)[0].name, token, id: other })).status, 404);
+    assert.equal((await hit({ op: 'download', key: '../' + other + '/file', token })).status, 400);
+    for (const op of ['upload', 'accounts', 'remove', 'toggle', 'reset']) {
+      assert.equal((await hit({ op, token, id: other })).status, 400);
+    }
+  }
+  assert.equal((await hit({ op: 'list', token: 'x'.repeat(72) })).status, 401);
+});

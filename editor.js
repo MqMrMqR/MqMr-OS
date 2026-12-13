@@ -1,4 +1,5 @@
 import { isLocalPreview } from './preview-mode.js';
+import { manageConnect } from './connect-admin.js';
 import { isOwner, lockOwner, onLocalLock, verifiedOwnerClient } from './mail-access.js?v=integrity-1';
 import { loadProfileRecord, platforms, profileChangeKey, saveProfile } from './profile-content.js?v=profile-2';
 import { manageDevices } from './device-client.js?v=integrity-1';
@@ -173,6 +174,7 @@ async function init() {
       if (!editClient || locking) return;
       showEditor(record);
       manageDevices(editClient);
+      manageConnect(editClient);
       return;
     }
 
@@ -467,6 +469,7 @@ lock.addEventListener('click', async () => {
   if (saving || (dirty && !confirm('Lock the editor and discard the unsaved changes?'))) return;
   form.hidden = true;
   $('#devices-panel').hidden = true;
+  $('#connect-panel').hidden = true;
   reload.hidden = true;
   lock.disabled = true;
   locking = true;
@@ -488,6 +491,6 @@ lock.addEventListener('click', async () => {
 });
 
 window.addEventListener('beforeunload', event => { if (dirty) { event.preventDefault(); event.returnValue = true; } });
-window.addEventListener('pagehide', () => { form.hidden = true; });
+window.addEventListener('pagehide', () => { form.hidden = true; $('#connect-panel').hidden = true; });
 window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
 init();
