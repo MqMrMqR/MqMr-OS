@@ -7,6 +7,7 @@ const preview = process.argv.includes('--preview');
 const previewRoot = join(root, '.preview');
 const output = preview ? join(previewRoot, 'site') : join(root, 'dist');
 const publicFiles = [
+  'workspace-frame.css', 'workspace-frame.js',
   'studio.js', 'studio.css', 'ui-icons.js', 'mail-workspace.js', 'mail-workspace.css',
   'Stealth', 'stealth.js', 'traffic.js', 'downloads.html', 'connect.js', 'connect.css', 'connect-admin.js', 'downloads.js',
   'index.html', 'profile.css', 'access.js', 'mail-access.js', 'device-client.js', 'profiles',

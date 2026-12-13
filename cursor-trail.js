@@ -100,7 +100,14 @@ export function cursorTrail(surface, canvas) {
   surface.addEventListener('pointermove', move, { passive: true });
   surface.addEventListener('pointerenter', resize, { passive: true });
   motion.addEventListener('change', sync);
-  window.addEventListener('scroll', () => { clear(); bounds = null; }, { passive: true });
+  const invalidate = () => { clear(); bounds = null; };
+  window.addEventListener('scroll', invalidate, { passive: true });
+  // Nested scroll areas can move the live preview without moving the window.
+  for (let parent = surface.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+    if (parent.matches('.workspace-scroll, .appearance-preview')) {
+      parent.addEventListener('scroll', invalidate, { passive: true });
+    }
+  }
   window.addEventListener('blur', clear);
   new ResizeObserver(resize).observe(surface);
   document.addEventListener('visibilitychange', () => { if (document.hidden) clear(); });
