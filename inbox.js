@@ -1,3 +1,6 @@
+import { workspace, conversation, bindSwipe, gallery } from './mail-workspace.js';
+import { decorate } from './ui-icons.js';
+import { request as ownerRequest } from './connect.js?v=dec-2';
 import { attachmentImageType, renderMessageBody } from './mail-format.js?v=inbox-integrity-1';
 import { richComposer } from './mail-compose.js?v=inbox-integrity-1';
 import { openDrafts } from './mail-drafts.js?v=inbox-integrity-1';
@@ -15,6 +18,7 @@ export function initializeInbox(siteBackend) {
  const sidebar = $('.mail-sidebar');
  const drawer = $('#mobile-mailboxes');
  const drawerButton = $('#open-folders');
+ const layout = workspace();
  const imageDialog = $('#image-dialog');
  const imagePreview = $('#image-preview');
  const imageStatus = $('#image-status');
@@ -72,9 +76,16 @@ export function initializeInbox(siteBackend) {
  const status=value=>$('#mail-status').textContent=value;
  const fail=error=>status(error.message||'Mail could not load. Please try again.');
  function controls(){const connected=current&&accounts.has(current);$('#compose').disabled=$('#mobile-compose').disabled=!connected;$('#disconnect').disabled=!connected||current==='domain';$('#aliases').hidden=current!=='domain';}
- function renderAccounts(){const box=$('#accounts');box.replaceChildren();accounts.forEach((account,key)=>{const button=text('button',account.email,'account-button');button.setAttribute('aria-current',String(key===current));button.onclick=()=>selectAccount(key);box.append(button);});controls();}
- function renderFolders(){const box=$('#folders');box.replaceChildren();Object.entries(folders).forEach(([id,name])=>{if(current==='domain'&&['DRAFT','SPAM'].includes(id))return;const button=text('button',name);button.setAttribute('aria-current',String(folder===id));button.onclick=()=>{if(drawer.open)drawer.close();folder=id;resetSearch();renderFolders();load();};box.append(button);});$('#mailbox-title').textContent=folders[folder];}
- function selectAccount(key){if(drawer.open)drawer.close();current=key;folder='INBOX';resetSearch();renderAccounts();renderFolders();load();}
+ function renderAccounts(){const box=$('#accounts');box.replaceChildren();accounts.forEach((account,key)=>{const button=text('button',account.email,'account-button');decorate(button,'social',account.email);button.setAttribute('aria-current',String(key===current));button.onclick=()=>selectAccount(key);box.append(button);});controls();}
+ function renderFolders(){const box=$('#folders');box.replaceChildren();Object.entries(folders).forEach(([id,name])=>{if(current==='domain'&&['DRAFT','SPAM'].includes(id))return;const button=text('button',name);decorate(button,id,name);button.setAttribute('aria-current',String(folder===id));button.onclick=()=>{if(drawer.open)drawer.close();folder=id;resetSearch();renderFolders();load();};box.append(button);});$('#mailbox-title').textContent=folders[folder];}
+ function selectAccount(key){
+  if(drawer.open)drawer.close();
+  if (draft && draft.record.account !== key) {
+   layout.mode('normal');
+   $('#compose-status').textContent = 'Close this draft before switching accounts.';
+   return;
+  }
+  current=key;folder='INBOX';resetSearch();renderAccounts();renderFolders();load();}
   async function gmail(path, options = {}, key = current) {
    const account = accounts.get(key);
    if (!account || Date.now() >= account.expires) throw Error('Mail access expired. Use Add Google account to reconnect.');
@@ -99,6 +110,7 @@ export function initializeInbox(siteBackend) {
  };
  $('#disconnect').onclick = () => {
   if (!current || current === 'domain') return;
+  if (draft?.record.account === current) return status('Close your draft before disconnecting this account.');
   forgetAccount(current);
   accounts.delete(current);
   selectAccount('domain');
@@ -113,6 +125,8 @@ export function initializeInbox(siteBackend) {
   const top = text('span', '', 'message-top');
   const sender = text('span', senderName(message.from), 'message-sender');
   sender.dir = 'auto';
+  const hue = [...(message.from || '')].reduce((n,c)=>(n*31+c.codePointAt(0))%360,0);
+  sender.style.setProperty('--sender', 'hsl('+hue+' 54% 78%)');
   const date = new Date(message.date || message.created_at);
   const dateLabel = text('time', Number.isFinite(date.getTime()) ? rowDates.format(date) : '', 'message-date');
   const rowState = text('span', message.starred ? '★' : '', 'row-star');
@@ -126,6 +140,16 @@ export function initializeInbox(siteBackend) {
   const entry = text('span', '', 'message-entry');
   entry.append(top, subject, teaser);
   button.append(entry);
+  if (!message.localDraft) bindSwipe(button,message,async flags=>{
+   const context = view;
+   if (!context || button.disabled) return;
+   button.disabled = true;
+   try {
+    await modify(message.id,flags,context.key);
+    if (!disposed) updateRows(context.key,message,flags);
+   } catch (error) { if (context===view) fail(error); }
+   finally { button.disabled=false; }
+  });
   button.onclick = () => message.localDraft ? compose(null, message.localDraft) : read(message, button);
   return button;
  }
@@ -348,7 +372,7 @@ export function initializeInbox(siteBackend) {
   const inline = new Map();
   const deferred = [];
   let disposed = false;
-  let observer;
+  let observer, lightbox;
   for (const file of files) {
    const id = file.contentId?.trim().replace(/^<|>$/g, '');
    if (id && attachmentImageType(file) && !inline.has(id)) inline.set(id, file);
@@ -380,7 +404,7 @@ export function initializeInbox(siteBackend) {
    image.onload = () => { description.hidden = true; };
    image.onerror = unavailable;
    frame.append(image, description);
-   deferred.push({ frame, file, async start() {
+   deferred.push({ frame, file, source, alt, async start() {
     if (disposed || !frame.isConnected) return;
     try {
      const url = await source();
@@ -407,6 +431,7 @@ export function initializeInbox(siteBackend) {
   function mount(reader) {
    const pending = new Map(deferred.filter(({ frame }) => reader.contains(frame)).map(item => [item.frame, item.start]));
    if (!pending.size) return;
+   lightbox = gallery(deferred.filter(item=>pending.has(item.frame)),previewImage);
    observer = new IntersectionObserver(entries => {
     for (const entry of entries) {
      if (!entry.isIntersecting) continue;
@@ -418,15 +443,17 @@ export function initializeInbox(siteBackend) {
    for (const frame of pending.keys()) observer.observe(frame);
   }
 
-  async function previewFile(file) {
+  async function previewImage({alt,source}) {
+   const name = alt || 'Image';
    const image = new Image();
-   image.alt = file.name;
+   image.alt = name;
+   image.referrerPolicy = 'no-referrer';
    image.decoding = 'async';
    image.hidden = true;
    imagePreview.replaceChildren(image);
-   $('#image-title').textContent = file.name;
+   $('#image-title').textContent = name;
    imageStatus.textContent = 'Loading image…';
-   imageDialog.showModal();
+   if (!imageDialog.open) imageDialog.showModal();
    const viewing = () => !disposed && imageDialog.open && imagePreview.contains(image);
    const unavailable = () => { if (viewing()) imageStatus.textContent = 'Could not preview this image. You can still download it.'; };
    image.onerror = unavailable;
@@ -436,13 +463,15 @@ export function initializeInbox(siteBackend) {
     image.hidden = false;
    };
    try {
-    const url = await previewUrl(file);
+    const url = await source();
     if (viewing() && url) image.src = url;
+    else unavailable();
    } catch { unavailable(); }
   }
 
-  return { renderImage, inlineFiles, mount, previewFile,
-   thumbnail: file => queueImage(file.name, () => previewUrl(file)), dispose() {
+  return { renderImage, inlineFiles, mount, previewFile: file=>lightbox?.file(file),
+   thumbnail: file => queueImage(file.name, () => previewUrl(file), file), dispose() {
+   lightbox?.dispose();
    disposed = true;
    observer?.disconnect();
    if (imageDialog.open) imageDialog.close();
@@ -498,7 +527,16 @@ export function initializeInbox(siteBackend) {
    try { localStorage.setItem('mqr-load-external-images', externalImages.checked ? '1' : '0'); } catch {}
    lastMessageButton?.click();
   };
-  async function read(message, button) {
+ async function threadRows(message,context) {
+  if (preview) return context.rows.filter(row=>row.threadId===message.threadId);
+  if (context.key==='domain') return (await ownerRequest({op:'timeline',id:message.id},siteBackend)).messages;
+  if (!message.threadId) return [];
+  const data = await gmail('threads/'+encodeURIComponent(message.threadId)+
+   '?format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Subject',{},context.key);
+  return (data.messages || []).filter(item=>item.labelIds?.includes('TRASH')===(context.folder==='TRASH'))
+   .map(item=>summary(item,context.key));
+ }
+ async function read(message, button) {
   const context = view;
   const { key, folder: targetFolder } = context;
   const ticket = ++readerTicket;
@@ -522,6 +560,7 @@ export function initializeInbox(siteBackend) {
    title.tabIndex = -1;
    title.dir = 'auto';
    reader.replaceChildren(title);
+   $('.reader-pane').scrollTop = 0;
    if (onMobile.matches) {
     $('.reader-pane').scrollTop = 0;
     title.focus({ preventScroll: true });
@@ -537,6 +576,9 @@ export function initializeInbox(siteBackend) {
    const actions = text('div', '', 'reader-actions');
    const action = (label, run) => {
     const control = text('button', label, label === 'Reply' ? 'reply-action' : '');
+    const keyName = { Reply:'reply', Star:'STARRED', Unstar:'STARRED', Restore:'undo', 'Move to Trash':'TRASH',
+     'Mark unread':'ALL', Archive:'archive', 'Load external images':'picture' }[label];
+    decorate(control,keyName,label,!['Reply','Load external images'].includes(label));
     control.onclick = async () => {
      if (!active()) return;
      control.disabled = true;
@@ -552,7 +594,7 @@ export function initializeInbox(siteBackend) {
     await modify(message.id, { starred }, key);
     const remove = !starred && view === context && targetFolder === 'STARRED';
     updateRows(key, message, { starred }, remove);
-    control.textContent = starred ? 'Unstar' : 'Star';
+    decorate(control,'STARRED',starred ? 'Unstar' : 'Star',true);
     if (active() && remove) resetReader();
    });
    const marking = message.unread ? modify(message.id, { unread: false }, key)
@@ -575,7 +617,16 @@ export function initializeInbox(siteBackend) {
    if (targetFolder === 'TRASH') action('Restore', () => changeAndRefresh({ trash: false }));
    else action('Move to Trash', () => changeAndRefresh({ trash: true }));
    if (targetFolder === 'INBOX') action('Archive', () => changeAndRefresh({ archive: true }));
-   reader.append(actions);
+   const timeline = text('div','');
+   reader.append(actions,timeline);
+   threadRows(message,context).then(rows=>{
+    if (!active()) return;
+    conversation(timeline,rows,message.id,item=>{
+     if (!active()) return;
+     const source=context.rows.find(row=>row.id===item.id) || item;
+     read(source,renderRow(source));
+    });
+   }).catch(()=>{ /* A failed thread lookup must not block the message. */ });
 
    const body = text('div', '', 'mail-text');
    body.dir = 'auto';
@@ -659,7 +710,13 @@ export function initializeInbox(siteBackend) {
   ...composer.fields()
  });
   async function compose(message = null, saved = null) {
-  if (!current || composing || sending || composeDialog.open) return;
+  if (composeDialog.open) {
+   layout.mode('normal');
+   $('#body').focus();
+   if (message || saved) $('#compose-status').textContent='Close the current draft before opening another.';
+   return;
+  }
+  if (!current || disposed || composing || sending) return;
   const account = current;
   composing = true;
   try {
@@ -667,7 +724,7 @@ export function initializeInbox(siteBackend) {
     account === 'domain' ? addresses().then(items => items.map(item => item.address)) : [account],
     saved ? requireDraftStorage().then(storage => storage.files(saved)) : []
    ]);
-   if (current !== account) return;
+   if (disposed || current !== account) return;
    const from = $('#from');
    from.replaceChildren(...values.map(value => {
     const option = text('option', value);
@@ -700,7 +757,9 @@ export function initializeInbox(siteBackend) {
      gmailDraftId: record.gmailDraftId, queued: saved ? JSON.stringify([initial, record.filesVersion, record.sendKey, record.gmailDraftId]) : '',
      pending: Promise.resolve(true) };
    renderDraftFiles();
-   composeDialog.showModal();
+   if (disposed) return;
+   layout.mode('normal');
+   composeDialog.show();
    if (message || saved) composer.focus();
    else $('#to').focus();
   } catch (error) { fail(error); }
@@ -838,7 +897,7 @@ export function initializeInbox(siteBackend) {
 
  composeForm.onsubmit = async event => {
   event.preventDefault();
-  if (!draft || sending || closing || !composeDialog.open) return;
+  if (!draft || disposed || sending || closing || !composeDialog.open) return;
 
   const state = draft;
   const { account, replyId, replyReferences, threadId } = state.record;
@@ -937,6 +996,7 @@ export function initializeInbox(siteBackend) {
   }
   return () => {
    disposed = true;
+   layout.dispose();
    view?.controller.abort();
    readerTicket++;
    readerMedia?.dispose();

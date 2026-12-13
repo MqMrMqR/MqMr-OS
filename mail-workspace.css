@@ -1,0 +1,77 @@
+.mail-app[data-theme=tide] { --os-bg:#101824; --os-panel:#162233; --os-input:#121e2d; --os-border:#283c4e; --os-muted:#a5bacf; --os-hover:#223449; --purple:#8bd7ff; --yellow:#a7ead9; }
+.mail-app[data-theme=forest] { --os-bg:#101915; --os-panel:#18231f; --os-input:#131f1c; --os-border:#2a4039; --os-muted:#a1b7ad; --os-hover:#263d34; --purple:#93e6be; --yellow:#f5dca4; }
+.mail-app[data-theme=ember] { --os-bg:#1b1513; --os-panel:#251e1c; --os-input:#201917; --os-border:#41332e; --os-muted:#c2aea7; --os-hover:#382b26; --purple:#ffba91; --yellow:#f7d89e; }
+.mail-sidebar,.mail-toolbar { background:var(--os-panel); }
+.mail-sidebar { scrollbar-width:thin; scrollbar-color:var(--os-border) transparent; }
+.mail-theme { color:var(--os-muted); font-size:.78rem; }
+.mail-theme select { display:block; width:100%; margin-top:.3rem; }
+.mail-sidebar button,.reader-actions button,#collapse,#refresh,#open-search { display:flex; align-items:center; justify-content:center; gap:.58rem; }
+.mail-sidebar button span { overflow:hidden; text-overflow:ellipsis; }
+.mail-sidebar button svg { flex:none; }
+.mail-sidebar :is(nav,#accounts) button { justify-content:flex-start; }
+.mail-sidebar nav,#accounts { grid-template-columns:minmax(0,1fr); }
+.mail-sidebar button[aria-current=true],.message-row.selected,.message-row.selected:hover { background:color-mix(in srgb,var(--purple) 11%,var(--os-bg)); }
+.message-list { background:var(--os-input); }
+.message-row .message-sender { color:color-mix(in srgb,var(--sender) 66%,var(--os-text)); }
+.message-row.unread .message-sender { color:var(--sender); }
+.message-row.unread .message-sender:before { content:''; display:inline-block; width:6px; height:6px; margin-right:.45rem; border-radius:50%; background:var(--purple); vertical-align:middle; }
+.message-row:not(.unread) .message-subject { font-weight:450; }
+.reader-actions button { padding:.55rem; min-height:36px; }
+.reader-actions button[title=Unstar] svg { color:var(--yellow); fill:currentColor; }
+.reader-meta time,.thread summary { color:var(--purple); }
+#collapse,#refresh,#open-search { min-height:40px; color:var(--os-muted); }
+#collapse,#refresh { border-color:transparent; }
+.mail-app .primary:hover:not(:disabled) { background:color-mix(in srgb,var(--purple) 85%,white); }
+#mail-divider { position:relative; margin-inline:-4px; z-index:1; cursor:col-resize; touch-action:none; }
+#mail-divider:is(:hover,:focus-visible,:active):after { content:''; position:absolute; inset:0 3px; background:var(--purple); }
+.thread { margin:.9rem 0; font-size:.8rem; }
+.thread summary { cursor:pointer; padding:.4rem 0; }
+.thread button { width:100%; display:grid; grid-template-columns:1fr auto; align-items:center; gap:.2rem .6rem; text-align:left; background:transparent; border:none; padding:.7rem 0 .7rem 1rem; border-left:1px solid var(--os-border); border-radius:0; position:relative; }
+.thread button:before { content:''; position:absolute; top:1rem; left:-4px; width:7px; height:7px; border-radius:50%; background:var(--os-muted); }
+.thread button:disabled { opacity:1; color:var(--purple); }
+.thread button:disabled:before { background:var(--purple); }
+.thread span,.thread strong { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.thread span { grid-column:1/-1; color:var(--os-muted); }
+.thread time { font-size:.72rem; }
+#palette { align-self:start; margin-top:12dvh; width:min(34rem,95vw); padding:.8rem; }
+#palette input { flex:1; min-width:0; }
+#command-list { display:grid; gap:.15rem; margin-top:.6rem; max-height:55dvh; overflow:auto; }
+#command-list button { text-align:start; border-color:transparent; }
+#command-list .highlight { background:var(--os-hover); color:var(--purple); }
+#compose-dialog { position:fixed; inset:auto 1.25rem 0 auto; margin:0; z-index:8; overflow:auto; border-radius:.8rem .8rem 0 0; border-color:color-mix(in srgb,var(--os-border) 75%,var(--purple)); }
+#compose-form header { position:sticky; top:-1.25rem; background:var(--os-panel); padding:.35rem 0; z-index:2; }
+#compose-form header h2 { margin-right:auto; }
+#compose-form header button { font-size:1.05rem; padding:.3rem .6rem; }
+#compose-dialog[data-mode=mini] { width:min(22rem,100%); padding:.4rem .8rem; }
+#compose-dialog[data-mode=mini] #compose-title { cursor:pointer; }
+#compose-dialog[data-mode=mini] #compose-form > :not(header) { display:none; }
+#compose-dialog[data-mode=wide] { inset:0; margin:auto; width:100%; max-width:none; height:100dvh; max-height:100dvh; border:0; border-radius:0; }
+#compose-dialog[data-mode=wide] form { max-width:66rem; margin:auto; }
+#compose-dialog[data-mode=wide] #body { min-height:45dvh; }
+.mail-image-frame[role=button] { cursor:zoom-in; }
+#image-dialog { width:100vw; height:100dvh; max-height:none; max-width:none; border:0; border-radius:0; background:#09090bf7; }
+#image-dialog[open] { display:flex; flex-direction:column; }
+#image-preview { min-height:0; flex:1; grid-template:minmax(0,1fr)/minmax(0,1fr); }
+#image-preview img { max-height:100%; }
+#image-control { display:flex; align-items:center; justify-content:center; gap:1.5rem; margin-top:1rem; }
+#image-control button { min-width:44px; min-height:44px; font-size:1.15rem; }
+@media(min-width:761px) {
+ .mail-app { grid-template-columns:clamp(13rem,15vw,16rem) minmax(0,1fr); }
+ .mail-app.narrow { grid-template-columns:4.25rem minmax(0,1fr); }
+ .narrow .mail-sidebar { padding-inline:.65rem; }
+ .narrow .mail-sidebar :is(button span,h2,.mail-brand strong,.mail-theme,.mail-image-setting,.sidebar-footer a) { display:none; }
+ .narrow .mail-sidebar button { justify-content:center; min-height:40px; }
+ .narrow #accounts { border-top:1px solid var(--os-border); padding-top:.5rem; }
+ .mail-split { grid-template-columns:clamp(13rem,var(--list-width,36%),min(42rem,100% - 17rem)) 0 minmax(0,1fr); }
+}
+@media(max-width:760px) {
+ #collapse,#mail-divider { display:none; }
+ #compose-dialog { right:0; }
+ #compose-form header { gap:.18rem; }
+ .message-row { overflow:hidden; position:relative; touch-action:pan-y pinch-zoom; }
+ .message-row[data-swipe]:before { content:attr(data-swipe); position:absolute; inset:0 0 0 auto; display:grid; place-items:center; font-size:.76rem; width:4rem; background:var(--os-hover); color:var(--yellow); }
+ .message-row:is([data-swipe=Read],[data-swipe=Unread]):before { left:0; right:auto; color:var(--purple); }
+ .reader-actions button { min-width:42px; min-height:44px; }
+ #image-dialog { padding:.8rem; }
+ #image-control { padding-bottom:env(safe-area-inset-bottom); }
+}

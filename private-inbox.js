@@ -23,9 +23,9 @@ async function unlock() {
   try {
     if (isLocalPreview && sessionStorage.getItem('mqmr-inbox-preview') !== '1') return redirect();
     const clientRequest = isLocalPreview
-      ? import('./preview-inbox.js?v=inbox-integrity-1').then(({ previewMailbox }) => previewMailbox())
+      ? import('./preview-inbox.js?v=studio').then(({ previewMailbox }) => previewMailbox())
       : verifiedOwnerClient({ preloadInbox: true });
-    const [client, { initializeInbox }] = await Promise.all([clientRequest, import('./inbox.js?v=inbox-integrity-1')]);
+    const [client, { initializeInbox }] = await Promise.all([clientRequest, import('./inbox.js?v=studio')]);
     if (!client) return redirect();
     if (isLocalPreview) {
       mailbox.dataset.preview = 'true';

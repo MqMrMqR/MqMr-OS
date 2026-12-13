@@ -1,13 +1,14 @@
+import { createStudio } from './studio.js';
 import { isLocalPreview } from './preview-mode.js';
-import { manageTraffic } from './traffic.js';
-import { manageConnect } from './connect-admin.js?v=dec-2';
+import { manageTraffic } from './traffic.js?v=studio';
+import { manageConnect } from './connect-admin.js?v=studio';
 import { isOwner, lockOwner, onLocalLock, verifiedOwnerClient } from './mail-access.js?v=integrity-1';
-import { loadProfileRecord, platforms, profileChangeKey, saveProfile } from './profile-content.js?v=profile-2';
+import { loadProfileRecord, platforms, profileChangeKey, saveProfile } from './profile-content.js?v=studio';
 import { manageDevices } from './device-client.js?v=integrity-1';
-import { appearanceLimits, applyAppearance, colorGroups, normalizeAppearance, renderTitle, socialColorLabels } from './profile-appearance.js?v=profile-2';
-import { bindProfileDetails } from './profile-details.js?v=dec-2';
+import { appearanceLimits, applyAppearance, colorGroups, normalizeAppearance, renderTitle, socialColorLabels } from './profile-appearance.js?v=studio';
+import { bindProfileDetails } from './profile-details.js?v=studio';
 import { cursorTrail } from './cursor-trail.js';
-import { presetPalette, presetTextKeys, themePresets } from './profile-themes.js?v=color-studies';
+import { presetPalette, presetTextKeys, themePresets } from './profile-themes.js?v=studio';
 
 const $ = selector => document.querySelector(selector);
 const form = $('#profile-editor');
@@ -18,6 +19,8 @@ const focusDestination = () => location.replace('index.html?connect=1');
 let editClient;
 let revision = null, dirty = false, saving = false;
 let locking = false;
+const studio = createStudio({ read: editorSnapshot, apply: profile => showEditor({ profile, revision }, true),
+  canEdit: () => !saving && !photoReads && !locking, mark: value => { dirty = value; $('#save-profile').disabled = !dirty || saving || photoReads > 0; } });
 const existingPhotos = { x: 'x', github: 'mqmr', instagram: 'instagram', youtube: 'youtube', discord: 'youtube' };
 let dragged = null, photoReads = 0;
 const themePreview = $('#theme-preview');
@@ -85,7 +88,18 @@ const presetButtons = themePresets.map(preset => {
   const name = document.createElement('span');
   name.className = 'theme-preset-name';
   name.textContent = preset.name;
-  button.append(swatches, name);
+  const sample = document.createElement('span');
+  sample.className = 'scheme';
+  const colors = normalizeAppearance(presetPalette(preset, themeDefaults, 'full')).colors;
+  sample.style.background = colors.panel;
+  sample.style.borderColor = colors.line;
+  for (const [key,word] of [['name-text','Aa '],['brace-text','{'],['alias-text','id'],['brace-text','}'],['ending-text',';']]) {
+    const part = document.createElement('span');
+    part.textContent = word;
+    part.style.color = colors[key];
+    sample.append(part);
+  }
+  button.append(sample, swatches, name);
   if (preset.harmony) {
     const harmony = document.createElement('small');
     harmony.textContent = preset.harmony;
@@ -128,6 +142,7 @@ function appearanceInputs() {
     wordSpacing: sliders.wordSpacing.input.valueAsNumber,
     handleGap: sliders.handleGap.input.valueAsNumber,
     trail: $('#edit-trail').checked,
+    logoMotion: $('#logo-motion').value,
     colors: values,
     social: Object.fromEntries(Object.keys(platforms).map(key => [key, Object.fromEntries(
       Object.keys(socialColorLabels).map(field => [field, values[key + '-' + field]])
@@ -136,6 +151,7 @@ function appearanceInputs() {
 }
 
 function setDirty(value) {
+  if (value && !saving && !photoReads && !locking) value = studio.capture();
   dirty = value;
   $('#save-profile').disabled = saving || !dirty || photoReads > 0;
 }
@@ -163,9 +179,10 @@ async function init() {
     } else {
       editClient = await verifiedOwnerClient();
       if (!editClient) return focusDestination();
-      onLocalLock(() => { form.hidden = true; setDirty(false); focusDestination(); });
+      onLocalLock(() => { studio.hide(); form.hidden = true; setDirty(false); focusDestination(); });
       editClient.auth.onAuthStateChange((_event, session) => {
         if (!locking && !isOwner(session?.user, session?.access_token, true)) {
+          studio.hide();
           editClient = null;
           form.hidden = true;
           focusDestination();
@@ -191,7 +208,7 @@ async function loadEditor() {
   showEditor(await loadProfileRecord(editClient));
 }
 
-function showEditor(record) {
+function showEditor(record, restoring = false) {
     const profile = record.profile;
     revision = record.revision;
     $('#edit-name').value = profile.name;
@@ -204,12 +221,15 @@ function showEditor(record) {
   sliders.endingDelay.input.value = appearance.ending.delay;
   sliders.wordSpacing.input.value = appearance.wordSpacing;
   sliders.handleGap.input.value = appearance.handleGap;
+  $('#logo-motion').value = appearance.logoMotion;
   colorValues(appearance);
     $('#edit-links').replaceChildren();
     for (const key of profile.order) $('#edit-links').append(accountRow(key, profile.links[key]));
     refreshMoveControls();
     form.hidden = false;
   updatePreview();
+    if (restoring) return;
+    studio.start(editClient, isLocalPreview);
     lock.hidden = false;
     reload.hidden = true;
     setDirty(false);
@@ -405,6 +425,26 @@ function accountRow(key, link) {
   return row;
 }
 
+let animationTimer;
+$('#logo-motion').addEventListener('change', () => {
+  const logo = themePreview.querySelector('.wordmark');
+  clearTimeout(animationTimer);
+  logo.classList.remove('demo-motion');
+  requestAnimationFrame(() => requestAnimationFrame(() => logo.classList.add('demo-motion')));
+  animationTimer = setTimeout(() => logo.classList.remove('demo-motion'), 1050);
+});
+
+function editorSnapshot() {
+  const rows = [...$('#edit-links').children];
+  return { name: $('#edit-name').value, handle: $('#edit-handle').value, note: $('#edit-note').value,
+    appearance: appearanceInputs(), order: rows.map(row => row.dataset.account),
+    links: Object.fromEntries(rows.map(row => {
+      const key = row.dataset.account;
+      return [key, { handle: $('#' + key + '-handle').value, href: $('#' + key + '-url').value,
+        hidden: !$('#' + key + '-hidden').checked, photo: row.dataset.photo }];
+    })) };
+}
+
 form.addEventListener('input', event => {
   if (event.target === scope || event.target.id === 'phone-preview-toggle') return;
   updatePreview();
@@ -438,20 +478,8 @@ form.addEventListener('submit', async event => {
   const controls = [...form.querySelectorAll('input,textarea,select,button')].filter(control => !control.disabled);
   controls.forEach(control => { control.disabled = true; });
   try {
-    const rows = [...$('#edit-links').children];
-    const links = Object.fromEntries(rows.map(row => {
-      const key = row.dataset.account;
-      return [key, { handle: $('#' + key + '-handle').value, href: $('#' + key + '-url').value,
-        hidden: !$('#' + key + '-hidden').checked, photo: row.dataset.photo }];
-    }));
-    revision = await saveProfile({
-      name: $('#edit-name').value,
-      handle: $('#edit-handle').value,
-      note: $('#edit-note').value,
-      appearance: appearanceInputs(),
-      order: rows.map(row => row.dataset.account),
-      links
-    }, editClient, revision);
+    revision = await saveProfile(editorSnapshot(), editClient, revision);
+    studio.saved();
     setDirty(false);
     reload.hidden = true;
     status.textContent = isLocalPreview ? 'Profile saved on this device.' : 'Profile published.';
@@ -470,6 +498,7 @@ form.addEventListener('submit', async event => {
 lock.addEventListener('click', async () => {
   if (saving || (dirty && !confirm('Lock the editor and discard the unsaved changes?'))) return;
   form.hidden = true;
+  studio.hide();
   $('#devices-panel').hidden = true;
   $('#connect-panel').hidden = $('#traffic').hidden = true;
   reload.hidden = true;
@@ -482,8 +511,12 @@ lock.addEventListener('click', async () => {
     try { await lockOwner(editClient); }
     catch {
       status.textContent = 'Editor locked on this page. The server could not confirm sign-out.';
-      lock.textContent = 'Retry sign-out';
+      const retry = document.createElement('button');
+      retry.className = 'access-button';
+      retry.textContent = 'Retry sign-out';
+      retry.onclick = () => { retry.remove(); lock.click(); };
       lock.disabled = false;
+      status.after(retry);
       return;
     }
   }
@@ -493,6 +526,6 @@ lock.addEventListener('click', async () => {
 });
 
 window.addEventListener('beforeunload', event => { if (dirty) { event.preventDefault(); event.returnValue = true; } });
-window.addEventListener('pagehide', () => { form.hidden = true; $('#connect-panel').hidden = $('#traffic').hidden = true; });
+window.addEventListener('pagehide', () => { studio.hide(); form.hidden = true; $('#connect-panel').hidden = $('#traffic').hidden = true; });
 window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
 init();

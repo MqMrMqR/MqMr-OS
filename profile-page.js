@@ -1,6 +1,6 @@
-import { loadProfileRecord, platforms, profileChangeKey } from './profile-content.js?v=profile-2';
-import { applyAppearance, normalizeAppearance, renderTitle, titleText } from './profile-appearance.js?v=profile-2';
-import { bindProfileDetails } from './profile-details.js?v=dec-2';
+import { loadProfileRecord, platforms, profileChangeKey } from './profile-content.js?v=studio';
+import { applyAppearance, normalizeAppearance, renderTitle, titleText } from './profile-appearance.js?v=studio';
+import { bindProfileDetails } from './profile-details.js?v=studio';
 import { cursorTrail } from './cursor-trail.js';
 
 const site = document.querySelector('.profile-home');

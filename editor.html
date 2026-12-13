@@ -7,23 +7,50 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Admin Panel · MqR</title>
   <link rel="preconnect" href="https://ebufvcuxcypoxwbvcbjg.supabase.co" crossorigin>
-  <link rel="stylesheet" href="profile.css?v=dec-2">
+  <link rel="stylesheet" href="profile.css?v=studio">
   <link rel="stylesheet" href="connect.css?v=dec-2">
-  <script type="module" src="editor.js?v=dec-2"></script>
+  <link rel="stylesheet" href="studio.css">
+  <script type="module" src="editor.js?v=studio"></script>
 </head>
-<body>
+<body class="studio">
   <div class="site editor-site">
-    <header class="masthead">
-      <a class="wordmark" href="./">MqR</a>
-      <div class="masthead-actions"><a class="connect-button" href="./">View profile</a><button class="access-button" type="button" id="lock-editor" hidden>Lock</button></div>
-    </header>
+    <aside id="studio-nav" hidden>
+      <a class="studio-brand" href="./">MqR <span>/ Admin</span></a>
+      <nav aria-label="Admin sections"></nav>
+      <a class="visit" href="./" target="_blank" rel="noopener">View website ↗</a>
+      <button id="lock-editor" type="button" hidden>Lock</button>
+    </aside>
     <main class="editor-layout">
-      <h1>Admin Panel</h1>
+      <header class="studio-top">
+        <h1>Admin Panel</h1>
+        <div class="edit-actions" hidden>
+          <button id="undo" type="button" disabled>Undo</button>
+          <button id="redo" type="button" disabled>Redo</button>
+          <button class="access-button" id="save-profile" type="submit" form="profile-editor">Save profile</button>
+        </div>
+        <button id="mobile-lock" type="button" hidden>Lock</button>
+      </header>
+      <p id="demo-notice" hidden>These controls are available when you sign in to the live site.</p>
+      <section id="overview" hidden>
+        <div class="metrics">
+          <button data-go="analytics"><span>Homepage views</span><strong id="views-total">—</strong></button>
+          <button data-go="files"><span>Downloads</span><strong id="transfers-total">—</strong></button>
+          <button data-go="files"><span>Active accounts</span><strong id="active-total">—</strong></button>
+        </div>
+        <div class="quick-actions"><button data-go="appearance">Edit appearance</button><button data-go="social">Manage profiles</button><button data-go="files">Upload files ↑</button><a href="./" target="_blank" rel="noopener">View website ↗</a></div>
+      </section>
+      <section id="activity" hidden>
+        <header><h2>Recent activity</h2><button id="events-refresh" type="button">Refresh ↻</button></header>
+        <p id="event-feedback" role="status"></p>
+        <ol id="events"></ol>
+        <button data-go="activity" id="full-log">All activity →</button>
+      </section>
       <p class="editor-status" id="editor-status" role="status">Checking access…</p>
       <button class="connect-button" id="reload-profile" type="button" hidden>Load latest profile</button>
+      <div id="studio-form" hidden>
       <form id="profile-editor" method="post" hidden>
         <fieldset>
-          <legend>Profile</legend>
+          <legend>Identity</legend>
           <div class="editor-pair">
             <label>Name <input id="edit-name" required maxlength="32"></label>
             <label>Display handle <input id="edit-handle" required maxlength="24"></label>
@@ -31,7 +58,10 @@
           <label>Intro <textarea id="edit-note" required maxlength="150" rows="2"></textarea></label>
         </fieldset>
         <fieldset>
-          <legend>Appearance</legend>
+          <legend>Theme Studio</legend>
+          <label>Logo animation
+            <select id="logo-motion"><option value="fade">Fade</option><option value="slide">Slide</option><option value="flip">Flip</option><option value="spring">Spring</option><option value="focus">Focus</option><option value="wipe">Wipe</option><option value="still">Instant</option></select>
+          </label>
           <details class="preset-picker" open>
             <summary>Color presets</summary>
             <label class="preset-scope">Apply preset to
@@ -67,6 +97,13 @@
               <div id="color-groups"></div>
               <button class="connect-button" id="reset-colors" type="button">Reset colors</button>
             </div>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Social profiles</legend>
+          <div id="edit-links"></div>
+        </fieldset>
+      </form>
             <section class="appearance-preview" aria-label="Live preview">
               <div class="preview-tools"><span>Live preview</span>
                 <label class="check-row"><input id="phone-preview-toggle" type="checkbox"> Phone</label>
@@ -99,14 +136,8 @@
                 </div>
               </div>
             </section>
-          </div>
-        </fieldset>
-        <fieldset>
-          <legend>Social profiles</legend>
-          <div id="edit-links"></div>
-        </fieldset>
-        <button class="access-button" id="save-profile" type="submit">Save profile</button>
-      </form>
+
+      </div>
       <section id="devices-panel" hidden aria-labelledby="devices-heading">
         <h2 id="devices-heading">Remembered devices</h2>
         <p id="devices-status" role="status"></p>
@@ -170,6 +201,12 @@
             <label>One-time link · Requires guest login · Valid up to 24 hours<input id="share-url" readonly></label>
             <button type="button" id="copy-share" class="connect-button">Copy link</button>
           </div>
+          <div class="file-browser">
+            <input id="find-file" type="search" placeholder="Find files…" aria-label="Find files">
+            <select id="file-sort" aria-label="Sort files"><option value="created">Newest</option><option value="name">Name</option><option value="size">Largest</option><option value="count">Most downloaded</option></select>
+            <button id="file-layout" type="button" aria-pressed="false">Grid view</button>
+          </div>
+          <p class="file-note" id="file-count"></p>
           <ul class="file-list" id="guest-list"></ul>
           <details class="history"><summary>Download history · Last 50 starts</summary><ol id="downloads-log"></ol></details>
         </div>

@@ -126,7 +126,32 @@ export function manageConnect(owner) {
     }
   }
 
+  const find = $('#find-file'), sort = $('#file-sort'), layout = $('#file-layout');
+  let entries = [];
+  function arrange() {
+    const query = find.value.trim().toLowerCase();
+    let visible = 0, bytes = 0;
+    const ordered = [...entries].sort((a,b) => {
+      if (sort.value === 'name') return a.file.name.localeCompare(b.file.name,undefined,{numeric:true});
+      if (sort.value === 'created') return Date.parse(b.file.created) - Date.parse(a.file.created);
+      return b.file[sort.value]-a.file[sort.value];
+    });
+    for (const { file, row } of ordered) {
+      row.hidden = !file.name.toLowerCase().includes(query);
+      if (!row.hidden) { visible++; bytes += file.size || 0; }
+      list.append(row);
+    }
+    $('#file-count').textContent = visible + ' of ' + entries.length + ' files · ' + (bytes/1048576).toFixed(2) + ' MB';
+  }
+  find.oninput = sort.onchange = arrange;
+  layout.onclick = () => {
+    const grid = list.classList.toggle('file-grid');
+    layout.textContent = grid ? 'List view' : 'Grid view';
+    layout.setAttribute('aria-pressed',String(grid));
+  };
   async function files() {
+    entries = [];
+    $('#file-count').textContent = '';
     const id = choice.value;
     list.replaceChildren();
     hideShare();
@@ -146,7 +171,11 @@ export function manageConnect(owner) {
         await files();
         return 'File removed.';
       });
-    }, 'Remove', fileTools);
+    }, 'Remove', (file,row) => {
+      fileTools(file,row);
+      entries.push({file,row});
+    });
+    arrange();
     const log = $('#downloads-log');
     if (!data.history.length) log.textContent = 'No downloads yet.';
     for (const event of data.history) {
@@ -180,6 +209,7 @@ export function manageConnect(owner) {
     });
   };
   choice.onchange = () => {
+    find.value = '';
     upload.reset();
     reset.reset();
     reset.hidden = true;
@@ -229,5 +259,4 @@ export function manageConnect(owner) {
     });
   };
   panel.hidden = false;
-  run(() => refresh());
 }

@@ -51,6 +51,8 @@ test('fresh schema replay, owner-only writes, conflict guard and lazy attachment
     const login = async password => (await db.query("select public.connect_login('guest@example.test',$1,repeat('a',64)) ok", [password])).rows[0].ok;
     const account = (await db.query("select public.connect_password('guest@example.test','temporary password') id")).rows[0].id;
     assert.equal(await login('temporary password'), true);
+    assert.equal((await db.query("select public.admin_summary()->>'active' as active")).rows[0].active,'1');
+    assert.equal((await db.query("select count(*)::int as n from public.admin_events where area='Connect'")).rows[0].n,1);
     await db.exec("select public.record_home_view(); select public.record_home_view()");
     for (const [range, count] of [['24h',24], ['7d',7], ['30d',30]]) {
       const chart = (await db.query('select public.home_traffic($1) stats',[range])).rows[0].stats;
@@ -74,6 +76,15 @@ test('fresh schema replay, owner-only writes, conflict guard and lazy attachment
     await db.exec("update public.connect_accounts set valid_until=now()-interval '1 hour'");
     assert.equal(await login('temporary password'),false);
     await db.exec("update public.connect_accounts set valid_until=null");
+    await db.exec(`reset role;
+      insert into public.mail_messages(provider_id,direction,sender,recipients,subject,message_id,mail_references)
+      values ('t1','inbound','sender@example.test','{}','Same','<t1@test>',null),
+             ('t2','inbound','sender@example.test','{}','Same','<t2@test>','<t1@test>'),
+             ('t3','inbound','sender@example.test','{}','Same','<t3@test>','<t2@test>'),
+             ('t4','inbound','sender@example.test','{}','Same',null,null);
+      set role service_role;`);
+    assert.equal((await db.query("select * from public.mail_timeline((select id from public.mail_messages where provider_id='t1'))")).rows.length,3);
+    await db.exec("reset role; delete from public.mail_messages where provider_id in ('t1','t2','t3','t4'); set role service_role");
     await db.query("select public.connect_password('', 'rotated password', $1)", [account]);
     assert.equal((await db.query("select session_hash from public.connect_accounts")).rows[0].session_hash, null);
     for (let i = 0; i < 5; i++) assert.equal(await login('temporary password'), false);
