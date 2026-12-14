@@ -5,7 +5,33 @@ workers_dev = false
 preview_urls = false
 
 routes = [
+  { pattern = "mqmr.bio/api/device-session/*", zone_name = "mqmr.bio" },
   { pattern = "https://mqmr.bio/*", zone_name = "mqmr.bio" },
   { pattern = "https://www.mqmr.bio/*", zone_name = "mqmr.bio" }
 ]
 
+
+[[ratelimits]]
+name = "GUEST_LOGIN"
+namespace_id = "867031"
+simple = { limit = 10, period = 60 }
+
+[[ratelimits]]
+name = "GUEST_ACTION"
+namespace_id = "867032"
+simple = { limit = 60, period = 60 }
+
+[[ratelimits]]
+name = "PAGE_VIEW"
+namespace_id = "867033"
+simple = { limit = 6, period = 60 }
+
+[[ratelimits]]
+name = "SOCIAL"
+namespace_id = "867034"
+simple = { limit = 12, period = 60 }
+
+[[ratelimits]]
+name = "EVENT_BUDGET"
+namespace_id = "867035"
+simple = { limit = 240, period = 60 }

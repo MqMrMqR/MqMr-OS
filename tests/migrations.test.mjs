@@ -56,6 +56,17 @@ test('fresh schema replay, owner-only writes, conflict guard and lazy attachment
       }
     }
     await db.exec('set role service_role');
+    const admit = async (provider, size) => (await db.query(
+      "select public.mail_admit($1,'sender@example.test','user@mqmr.bio',$2) status",[provider,size])).rows[0].status;
+    assert.equal(await admit('fixture',100),'duplicate');
+    assert.equal(await admit('new1',10485760),'accepted');
+    assert.equal(await admit('new2',10485760),'accepted');
+    assert.equal(await admit('new3',1),'limited');
+    assert.equal((await db.query("select deliveries from private.delivery_windows where scope='inbox'")).rows[0].deliveries,2);
+    await db.exec('update private.inbox_usage set byte_limit=stored_bytes+1');
+    await assert.rejects(db.exec("insert into public.mail_messages(provider_id,direction,sender,recipients) values('too-big','inbound','test','{}')"),{code:'MQ001'});
+    assert.equal((await db.query('select messages::int n from private.inbox_usage')).rows[0].n,2);
+    await db.exec('update private.inbox_usage set byte_limit=134217728');
     const login = async password => (await db.query("select public.connect_login('guest@example.test',$1,repeat('a',64)) ok", [password])).rows[0].ok;
     const account = (await db.query("select public.connect_password('guest@example.test','temporary password') id")).rows[0].id;
     assert.equal(await login('temporary password'), true);
@@ -78,7 +89,23 @@ test('fresh schema replay, owner-only writes, conflict guard and lazy attachment
     await db.query("insert into public.connect_files(account_id,object_key,share_only,link_hash,link_until,max_downloads) values($1,'file',true,'link',now()+interval '1 hour',2)",[account]);
     const claim = async link => (await db.query("select public.connect_claim($1,'file',repeat('a',64),$2) ok",[account,link])).rows[0].ok;
     assert.equal(await claim(null),false);
-    assert.equal(await claim('link'),true);
+    const reserveGuest = async () => (await db.query(
+      "select public.connect_reserve($1,'file',repeat('a',64),'link') lease",[account])).rows[0].lease;
+    const finish = async (lease,success) => (await db.query(
+      'select public.connect_finish($1,$2,$3) ok',[account,lease,success])).rows[0].ok;
+    const first = await reserveGuest();
+    assert.ok(first);
+    assert.equal(await reserveGuest(),null);
+    assert.equal(await finish(first,false),false);
+    const retry = await reserveGuest();
+    assert.ok(retry);
+    await db.exec("update private.connect_leases set deadline=now()-interval '1 minute'");
+    const fresh = await reserveGuest();
+    assert.ok(fresh);
+    assert.equal(await finish(retry,true),false);
+    assert.equal(await finish(fresh,true),true);
+    assert.equal(await finish(fresh,true),false);
+    assert.equal(await reserveGuest(),null);
     assert.equal(await claim('link'),false);
     await db.exec("update public.connect_files set share_only=false,valid_until=now()-interval '1 second'");
     assert.equal(await claim(null),false);
@@ -103,7 +130,7 @@ test('fresh schema replay, owner-only writes, conflict guard and lazy attachment
     await db.query("select public.connect_password('', 'rotated password', $1)", [account]);
     assert.equal((await db.query("select session_hash from public.connect_accounts")).rows[0].session_hash, null);
     for (let i = 0; i < 5; i++) assert.equal(await login('temporary password'), false);
-    assert.equal(await login('rotated password'), false);
+    assert.equal(await login('rotated password'), true);
     await db.exec('set role authenticated');
     await setClaims({ ...owner, aal: 'aal1', amr: [{ method: 'password' }] });
     await assert.rejects(db.query("insert into public.profile_homepage(payload) values ('{}')"), { code: '42501' });
@@ -150,6 +177,8 @@ test('fresh schema replay, owner-only writes, conflict guard and lazy attachment
     await db.exec('set role service_role');
     assert.deepEqual((await search({ terms: ['visible & formatted'] })).map(row => row.id), [id]);
     assert.equal((await search({ terms: ['search-hidden'] })).length, 0);
+    await db.query("update public.mail_messages set text_body=repeat('a',40000)||' end-of-long-body' where id=$1",[id]);
+    assert.deepEqual((await search({terms:['end-of-long-body']})).map(row=>row.id),[id]);
     const reserve = uuid => db.query("select public.mail_reserve_send($1,'sender','recipient','fixture') as claim", [uuid]);
     const sendId = crypto.randomUUID();
     assert.equal((await reserve(sendId)).rows[0].claim.state, 'pending');

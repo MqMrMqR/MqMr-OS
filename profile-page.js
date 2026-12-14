@@ -7,7 +7,7 @@ import { cursorTrail } from './cursor-trail.js';
 const site = document.querySelector('.profile-home');
 function track(platform,action) {
   if (location.hostname !== 'mqmr.bio') return;
-  fetch('/api/device-session/social', {method:'POST', credentials:'omit', referrerPolicy:'same-origin',
+  fetch('/api/device-session/social', {method:'POST', credentials:'same-origin', referrerPolicy:'same-origin',
     headers:{'Content-Type':'application/json'},body:JSON.stringify({platform,action}),keepalive:true}).catch(()=>{});
 }
 const updateProfileDetails = bindProfileDetails(site,{onCopy:()=>track('discord','copy')});
@@ -140,7 +140,7 @@ if (location.hostname === 'mqmr.bio' && !/^\?(access|connect)=1/.test(location.s
   const count = () => {
     if (document.visibilityState !== 'visible') return;
     document.removeEventListener('visibilitychange', count);
-    fetch('/api/device-session/view', { method: 'POST', credentials: 'omit', referrerPolicy: 'same-origin',
+    fetch('/api/device-session/view', { method: 'POST', credentials: 'same-origin', referrerPolicy: 'same-origin',
       headers: { 'Content-Type': 'application/json' }, body: '{}', keepalive: true }).catch(() => {});
   };
   document.addEventListener('visibilitychange', count);
