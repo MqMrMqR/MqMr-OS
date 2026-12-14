@@ -1,0 +1,13 @@
+name = "mqmr-mail-inbound"
+main = "../cloudflare-mail-worker.js"
+compatibility_date = "2026-10-01"
+
+[[ratelimits]]
+name = "MAIL_SENDER"
+namespace_id = "867036"
+simple = { limit = 15, period = 60 }
+
+[[ratelimits]]
+name = "MAIL_TOTAL"
+namespace_id = "867037"
+simple = { limit = 60, period = 60 }

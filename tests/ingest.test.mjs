@@ -13,7 +13,14 @@ test('ingest accepts a signed Unicode message and preserves the inline image con
     env: { get: key => key === 'MAIL_INGEST_SECRET' ? secret : '' },
     serve: handler => { receive = handler; }
   };
-  const createClient = () => ({ from: () => ({ upsert: async row => { stored = row; return { error: null }; } }) });
+  let admission = 'accepted';
+  const createClient = () => ({
+    rpc: async (name, args) => {
+      assert.equal(name, 'mail_admit');
+      assert.equal(args.p_sender, 'test@example.test');
+      return { data: admission };
+    },
+    from: () => ({ upsert: async row => { stored = row; return { error: null }; } }) });
   const input = readFileSync(new URL('../mail-ingest.ts', import.meta.url), 'utf8');
   const source = input.replace(/^import .*;\r?\n/gm, '');
   new Function('Deno', 'createClient', 'PostalMime', stripTypeScriptTypes(source))(runtime, createClient, PostalMime);
@@ -43,6 +50,15 @@ test('ingest accepts a signed Unicode message and preserves the inline image con
   assert.equal(stored.attachments[0].contentId, '<photo@example.test>');
   assert.equal(stored.message_id, '<message@example.test>');
   assert.equal(stored.mail_references, '<earlier@example.test>');
+  for (const [decision, status] of [['duplicate', 200], ['limited', 429]]) {
+    admission = decision;
+    stored = null;
+    const retry = await receive(new Request('https://example.test', {
+      method: 'POST', headers: { 'x-mail-timestamp': timestamp, 'x-mail-signature': signature }, body
+    }));
+    assert.equal(retry.status, status);
+    assert.equal(stored, null);
+  }
 });
 
 test('Gmail reads referenced text while leaving named attachments for download', async () => {

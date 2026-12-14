@@ -161,13 +161,19 @@ export async function connect(db, body, admin, hash, json, ownerEmail) {
   const path = id + '/' + key;
   if (!admin && op === 'transfer') {
     const unavailable = () => json({ error: 'File unavailable, expired or already claimed.' }, 409);
-    const rule = result(await rules().select('*').eq('account_id', id).eq('object_key', key).maybeSingle());
-    if (rule?.removed || expired(rule?.valid_until) || exhausted(rule || {}) || exhausted(account) ||
-        (linkHash ? rule?.link_hash !== linkHash || expired(rule.link_until) : rule?.share_only)) return unavailable();
-    // Keep Storage URLs server-side. Only deliver bytes after the transaction grants this request.
-    const file = await files.download(path);
-    if (file.error) return json({ error: 'File not found.' }, 404);
-    if (!result(await db.rpc('connect_claim', { p_id: id, p_key: key, p_session: digest, p_link: linkHash }))) return unavailable();
+    const lease = result(await db.rpc('connect_reserve', {
+      p_id: id, p_key: key, p_session: digest, p_link: linkHash
+    }));
+    if (!lease) return unavailable();
+    const finish = success => db.rpc('connect_finish', { p_id: id, p_lease: lease, p_success: success });
+    let file;
+    try {
+      file = await files.download(path);
+    } finally {
+      if (!file?.data || file.error) result(await finish(false));
+    }
+    if (!file.data || file.error) return json({ error: 'File not found.' }, 404);
+    if (!result(await finish(true))) return unavailable();
     return new Response(file.data, { headers: { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'private, no-store',
       'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'attachment' } });
   }

@@ -1,3 +1,4 @@
+import proxyKey from './proxy-key.mjs';
 import session from './session.mjs';
 
 async function connectClient() {
@@ -21,6 +22,7 @@ async function configuration() {
   }, material, 256);
   return {
     connectClient,
+    PROXY_PUBLIC_KEY: proxyKey,
     SITE_ORIGIN: siteOrigin,
     SUPABASE_URL: Deno.env.get('SUPABASE_URL')!,
     SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_3UET6C2bQ5vwSE8wzTY5Tw_jt2NiAvJ',

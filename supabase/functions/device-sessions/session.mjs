@@ -223,6 +223,20 @@ async function saveProfile(request, env, token) {
   return json(stored);
 }
 
+async function verifiedInput(request, env, route, maxBytes) {
+  const body = await input(request, maxBytes);
+  const stamp = request.headers.get('X-Mqr-Time');
+  const proof = request.headers.get('X-Mqr-Proof');
+  const denied = new HttpError(403, 'Use the site to make this request.');
+  if (!env.PROXY_PUBLIC_KEY || !/^\d{13}$/.test(stamp || '') ||
+      Math.abs(Date.now() - Number(stamp)) > 60000 || !/^[A-Za-z0-9+/]{86}==$/.test(proof || '')) throw denied;
+  const key = await crypto.subtle.importKey('spki', bytes(env.PROXY_PUBLIC_KEY),
+    {name:'ECDSA', namedCurve:'P-256'}, false, ['verify']);
+  const signed = encoder.encode([route, stamp, JSON.stringify(body)].join('\n'));
+  if (!await crypto.subtle.verify({name:'ECDSA', hash:'SHA-256'}, key, bytes(proof), signed)) throw denied;
+  return body;
+}
+
 const allowedMethods = {
   view: 'POST', social: 'POST', connect: 'POST', 'connect-admin': 'POST',
   capability: 'GET', status: 'GET', devices: 'GET', remember: 'POST', revoke: 'POST',
@@ -247,7 +261,7 @@ async function handle(request, env, context) {
     return json({ rememberDevice: true });
   }
   if (route === 'social') {
-    const {platform,action} = await input(request, 64);
+    const {platform,action} = await verifiedInput(request, env, route, 64);
     if (!['github','instagram','youtube','x','discord'].includes(platform) ||
         !(action === 'open' || (action === 'copy' && platform === 'discord'))) {
       return json({ error: 'Invalid interaction.' },400);
@@ -257,7 +271,7 @@ async function handle(request, env, context) {
     return error ? json({ error: 'Unavailable.' },503) : json({ ok:true });
   }
   if (route === 'view') {
-    await input(request, 64);
+    await verifiedInput(request, env, route, 64);
     const db = await env.connectClient();
     const { error } = await db.rpc('record_home_view');
     return error ? json({ error: 'Unavailable.' }, 503) : json({ ok: true });
@@ -276,7 +290,7 @@ async function handle(request, env, context) {
       const jwt = bearer || (row && await activeToken(row, env));
       if (!jwt || !await verifyBearer(jwt, env)) throw new HttpError(401, 'Owner verification required.');
     }
-    const body = await input(request, 4096);
+    const body = admin ? await input(request, 4096) : await verifiedInput(request, env, route, 4096);
     return connect(await env.connectClient(), body, admin, cookieHash, json, email);
   }
   if (route === 'remember') {

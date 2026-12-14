@@ -41,6 +41,13 @@ Deno.serve(async req=>{
  try{const envelope=JSON.parse(body);
  if(typeof envelope.id!=='string'||envelope.id.length>300||typeof envelope.to!=='string'||!envelope.to.toLowerCase().endsWith('@mqmr.bio')||typeof envelope.from!=='string'||envelope.from.length>1000||typeof envelope.raw!=='string'||envelope.raw.length>14000000)return new Response('Invalid mail',{status:400});
  const bytes=Uint8Array.from(atob(envelope.raw),c=>c.charCodeAt(0));if(bytes.length>10*1024*1024)return new Response('Too large',{status:413});
+ const admission = await db.rpc('mail_admit', {
+   p_provider: 'cloudflare:' + envelope.id, p_sender: envelope.from,
+   p_recipient: envelope.to, p_bytes: bytes.length
+ });
+ if (admission.error) return new Response('Admission unavailable', {status:503});
+ if (admission.data === 'duplicate') return Response.json({ok:true});
+ if (admission.data !== 'accepted') return new Response('Delivery limit reached', {status:429});
  const parsed=await PostalMime.parse(bytes);
  const base64=(buffer:ArrayBuffer|Uint8Array)=>{const bytes=new Uint8Array(buffer);let value='';for(let i=0;i<bytes.length;i+=32768)value+=String.fromCharCode(...bytes.subarray(i,i+32768));return btoa(value);};
  const attachments = (parsed.attachments || []).map((file, index) => ({
@@ -51,6 +58,9 @@ Deno.serve(async req=>{
  const data={id:envelope.id,from:parsed.from?.address||envelope.from,to:[envelope.to.toLowerCase()],replyTo:parsed.replyTo?.[0]?.address||null,subject:parsed.subject||'',text:parsed.text||'',html:parsed.html||'',attachments};
  const messageId = typeof parsed.messageId === 'string' ? parsed.messageId.slice(0, 998) : null;
  const references = typeof parsed.references === 'string' ? parsed.references.slice(-4096) : null;
- const {error}=await db.from('mail_messages').upsert({provider_id:'cloudflare:'+data.id,direction:'inbound',sender:data.from,recipients:data.to,reply_to:data.replyTo||null,subject:String(data.subject||'').slice(0,998),text_body:String(data.text||''),html_body:String(data.html||''),attachments:data.attachments||[],message_id:messageId,mail_references:references},{onConflict:'provider_id',ignoreDuplicates:true});if(error)return new Response('Storage unavailable',{status:503});return Response.json({ok:true});
+ const {error}=await db.from('mail_messages').upsert({provider_id:'cloudflare:'+data.id,direction:'inbound',sender:data.from,recipients:data.to,reply_to:data.replyTo||null,subject:String(data.subject||'').slice(0,998),text_body:String(data.text||''),html_body:String(data.html||''),attachments:data.attachments||[],message_id:messageId,mail_references:references},{onConflict:'provider_id',ignoreDuplicates:true});
+ if (error?.code === 'MQ001') return new Response('Mailbox full', {status:507});
+ if (error) return new Response('Storage unavailable',{status:503});
+ return Response.json({ok:true});
  }catch{return new Response('Invalid mail',{status:400});}
 });
