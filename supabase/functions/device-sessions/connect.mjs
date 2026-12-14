@@ -48,6 +48,18 @@ export async function connect(db, body, admin, hash, json, ownerEmail) {
   let id, digest, account, linkHash = null;
 
   if (admin) {
+    if (op === 'inbox-quota') return json(result(await db.rpc('inbox_quota')));
+    if (op === 'set-inbox-quota') {
+      const {messageLimit, storageMiB, revision} = body;
+      if (![messageLimit, storageMiB, revision].every(value => Number.isSafeInteger(value) && value > 0)
+          || !Number.isSafeInteger(storageMiB * 1048576)) return bad();
+      const saved = await db.rpc('set_inbox_quota', {
+        p_messages: messageLimit, p_mib: storageMiB, p_revision: revision
+      });
+      if (saved.error?.code === 'MQ004') return json({error:'Limits changed in another tab. Refresh to review them.'},409);
+      if (saved.error?.code === 'MQ005') return json({error:'Usage has increased. Refresh and choose higher limits.'},409);
+      return json(result(saved));
+    }
     if (op === 'overview') return json(result(await db.rpc('admin_summary')));
     if (op === 'timeline') {
       if (typeof body.id !== 'string' || !uuid.test(body.id)) return bad();

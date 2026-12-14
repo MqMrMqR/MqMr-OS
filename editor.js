@@ -1,5 +1,5 @@
 import { enter, saveMotion } from './page-motion.js';
-import { createStudio } from './studio.js?v=flow';
+import { createStudio } from './studio.js?v=mailspace';
 import { isLocalPreview } from './preview-mode.js';
 import { manageTraffic } from './traffic.js?v=flow';
 import { manageConnect } from './connect-admin.js?v=studio';
