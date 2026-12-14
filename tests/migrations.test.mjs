@@ -56,6 +56,25 @@ test('fresh schema replay, owner-only writes, conflict guard and lazy attachment
       }
     }
     await db.exec('set role service_role');
+    for (const role of ['anon','authenticated']) {
+      await db.exec('set role ' + role);
+      await assert.rejects(db.query('select public.inbox_quota()'), {code:'42501'});
+      await assert.rejects(db.query('select public.set_inbox_quota(50,2,1)'), {code:'42501'});
+    }
+    await db.exec('set role service_role');
+    const changeQuota = async (count, storage, revision) => (await db.query(
+      'select public.set_inbox_quota($1,$2,$3) as q',[count,storage,revision])).rows[0].q;
+    await assert.rejects(changeQuota(1,4,1),{code:'MQ005'});
+    await assert.rejects(changeQuota(200,0,1),{code:'MQ003'});
+    const saved = await changeQuota(2,8,1);
+    assert.equal(saved.revision,2);
+    assert.equal(saved.storageMiB,8);
+    assert.equal(saved.messageLimit,2);
+    assert.equal(saved.messages,2);
+    await assert.rejects(changeQuota(300,10,1),{code:'MQ004'});
+    assert.equal((await db.query("select public.mail_admit('blocked','test','test',10) status")).rows[0].status,'limited');
+    assert.equal((await changeQuota(10000,128,2)).revision,3);
+    assert.equal((await db.query("select count(*)::int n from public.admin_events where area='Inbox'")).rows[0].n,2);
     const admit = async (provider, size) => (await db.query(
       "select public.mail_admit($1,'sender@example.test','user@mqmr.bio',$2) status",[provider,size])).rows[0].status;
     assert.equal(await admit('fixture',100),'duplicate');

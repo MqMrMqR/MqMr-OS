@@ -9,10 +9,10 @@
   <link rel="preconnect" href="https://ebufvcuxcypoxwbvcbjg.supabase.co" crossorigin>
   <link rel="stylesheet" href="profile.css?v=flow">
   <link rel="stylesheet" href="connect.css?v=dec-2">
-  <link rel="stylesheet" href="studio.css?v=flow">
+  <link rel="stylesheet" href="studio.css?v=mailspace">
   <link rel="stylesheet" href="workspace-frame.css">
   <script type="module" src="workspace-frame.js"></script>
-  <script type="module" src="editor.js?v=flow"></script>
+  <script type="module" src="editor.js?v=mailspace"></script>
 </head>
 <body class="studio">
   <div class="workspace-surface">
@@ -164,6 +164,38 @@
         <h2 id="devices-heading">Remembered devices</h2>
         <p id="devices-status" role="status"></p>
         <ul id="device-list"></ul>
+      </section>
+      <section id="mail-usage" hidden aria-labelledby="quota-heading">
+        <header>
+          <h2 id="quota-heading">Incoming mail <span>@mqmr.bio</span></h2>
+          <button type="button" class="connect-button" id="quota-refresh">Refresh ↻</button>
+        </header>
+        <div id="quota-data" hidden>
+          <div class="quota-meter">
+            <div><span>Storage used</span><strong id="storage-value"></strong></div>
+            <progress id="storage-bar" aria-label="Storage used"></progress>
+            <div><span id="storage-free"></span><span id="storage-percent"></span></div>
+          </div>
+          <div class="quota-meter">
+            <div><span>Messages</span><strong id="messages-value"></strong></div>
+            <progress id="messages-bar" aria-label="Messages stored"></progress>
+            <div><span id="messages-free"></span><span id="messages-percent"></span></div>
+          </div>
+          <p class="quota-note">Includes incoming messages, attachments and mail in Trash across all @mqmr.bio addresses.</p>
+          <form id="quota-form">
+            <h2>Mailbox limits</h2>
+            <div class="quota-fields">
+              <label>Storage limit (MiB)<input id="quota-storage" type="number" min="1" step="1" required inputmode="numeric"></label>
+              <label>Message limit<input id="quota-messages" type="number" min="1" step="1" required inputmode="numeric"></label>
+            </div>
+            <p class="quota-note">Incoming mail is rejected when either limit is reached. Higher limits still depend on available Supabase storage.</p>
+            <div class="quota-actions">
+              <button type="submit" class="access-button" id="quota-save" disabled>Save limits</button>
+              <button type="button" class="connect-button" id="quota-reset" disabled>Undo edits</button>
+            </div>
+          </form>
+        </div>
+        <p id="quota-status" role="status"></p>
       </section>
       <section id="traffic" hidden aria-labelledby="traffic-heading">
         <header class="file-heading">

@@ -1,15 +1,17 @@
+import { mailUsage } from './mail-usage.js';
 import { enter } from './page-motion.js';
 import { decorate } from './ui-icons.js';
 import { request } from './connect.js?v=dec-2';
 
 const sections = { overview:'Overview', appearance:'Appearance', social:'Social accounts',
-  analytics:'Analytics', files:'Connect', activity:'Activity log', security:'Security' };
+  analytics:'Analytics', mailbox:'Mail usage', files:'Connect', activity:'Activity log', security:'Security' };
 const $ = selector => document.querySelector(selector);
 const nav = $('#studio-nav');
 const historyLimit = 60;
 
 export function createStudio({ read, apply, canEdit, mark }) {
   let past = [], next = [], initial = '', baseline = '', section, owner, demo, seq = 0;
+  const quota = mailUsage();
   const form = $('#profile-editor');
   const [identity, appearance, links] = form.querySelectorAll('fieldset');
   const undo = $('#undo'), redo = $('#redo');
@@ -91,6 +93,7 @@ export function createStudio({ read, apply, canEdit, mark }) {
     $('#studio-form').hidden = $('.edit-actions').hidden = !editing;
     identity.hidden = appearance.hidden = key!=='appearance';
     links.hidden = key!=='social';
+    quota.show(key === 'mailbox', owner, demo);
     $('#overview').hidden = key!=='overview';
     $('#activity').hidden = key!=='activity' && key!=='overview';
     $('#full-log').hidden = key==='activity';
@@ -101,7 +104,7 @@ export function createStudio({ read, apply, canEdit, mark }) {
     if (key==='analytics' && !demo) $('#traffic-refresh').click();
     if (key==='files' && !demo && !$('#guest-choice').options.length) $('#refresh-guests').click();
     if (changed) {
-      const target = editing ? form : $({overview:'#overview',activity:'#activity',analytics:'#traffic',files:'#connect-panel',security:'#devices-panel'}[key]);
+      const target = editing ? form : $({overview:'#overview',activity:'#activity',analytics:'#traffic',mailbox:'#mail-usage',files:'#connect-panel',security:'#devices-panel'}[key]);
       enter(target,undefined,true);
     }
     $('.workspace-scroll').scrollTop = 0;
@@ -111,7 +114,7 @@ export function createStudio({ read, apply, canEdit, mark }) {
     const button = document.createElement('button');
     button.type = 'button';
     button.dataset.go = key;
-    decorate(button,key,name);
+    decorate(button,key === 'mailbox' ? 'ALL' : key,name);
     nav.querySelector('nav').append(button);
   }
   document.querySelectorAll('[data-go]').forEach(button => button.onclick = () => go(button.dataset.go));
@@ -135,6 +138,7 @@ export function createStudio({ read, apply, canEdit, mark }) {
     },
     hide() {
       seq++;
+      quota.clear();
       section = null;
       delete document.body.dataset.section;
       $('#demo-notice').hidden = true;
