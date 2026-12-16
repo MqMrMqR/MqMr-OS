@@ -1,6 +1,6 @@
-import { isLocalPreview } from './preview-mode.js';
-import { url, publishableKey } from './mail-access.js?v=integrity-1';
-import { normalizeAppearance } from './profile-appearance.js?v=flow';
+import { isLocalPreview } from './preview-mode.js?v=82963c910948';
+import { url, publishableKey } from './mail-access.js?v=82963c910948';
+import { normalizeAppearance } from './profile-appearance.js?v=82963c910948';
 
 const storageKey = 'mqr-profile-preview';
 export const profileChangeKey = 'mqr-profile-published';
@@ -46,7 +46,7 @@ export function validateProfile(data, publicView = false) {
   }
   for (const [key, platform] of Object.entries(platforms)) {
     const link = data.links?.[key];
-    if (!link && publicView) {
+    if (publicView && (!link || link.hidden)) {
       profile.links[key] = { hidden: true };
       continue;
     }

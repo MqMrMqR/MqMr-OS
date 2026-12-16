@@ -1,6 +1,6 @@
-import { bindPointer } from './profile-details.js?v=frames';
-import { cursorTrail } from './cursor-trail.js?v=frames';
-import { normalizeAppearance } from './profile-appearance.js?v=studio';
+import { bindPointer } from './profile-details.js?v=82963c910948';
+import { cursorTrail } from './cursor-trail.js?v=82963c910948';
+import { normalizeAppearance } from './profile-appearance.js?v=82963c910948';
 
 const surface = document.querySelector('.workspace-surface');
 // The live profile preview has its own canvas, pointer coordinates and colors.

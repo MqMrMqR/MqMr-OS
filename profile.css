@@ -507,3 +507,34 @@ body.profile-design { --frame: clamp(8px, 2.1vw, 10px); }
     transform:none; filter:none; clip-path:inset(0); opacity:1;
   }
 }
+
+.profile-skeleton { display:none; }
+.profiles[data-loading] .profile-skeleton { display:grid; }
+.profiles[data-loading] .profile-list { display:none; }
+.profile-skeleton {
+  border-top:1px solid color-mix(in srgb,var(--line) 50%,transparent);
+}
+.profile-skeleton i {
+  display:flex;
+  align-items:center;
+  gap:14px;
+  padding:.75rem .65rem;
+  border-bottom:1px solid color-mix(in srgb,var(--line) 50%,transparent);
+}
+.profile-skeleton i::before,.profile-skeleton i::after {
+  content:"";
+  background:color-mix(in srgb,var(--intro-text) 10%,var(--panel));
+}
+.profile-skeleton i::before { width:3rem; height:3rem; border-radius:13px; }
+.profile-skeleton i::after { width:8rem; height:.75rem; border-radius:.35rem; }
+@media(min-width:48.01rem) {
+ .profile-home .layout { column-gap:clamp(2rem,4vw,4rem); max-width:86rem; }
+}
+@media(max-width:48rem) {
+ .profile-home .layout { align-self:start; margin-block:0; padding-top:clamp(1.2rem,3.8vh,2rem); }
+ .profile-skeleton i { padding-block:.65rem; padding-inline:4px; }
+ .profile-skeleton i::before { width:42px; height:42px; }
+}
+@media(max-width:48rem) and (max-height:760px) {
+ .profile-skeleton i { padding-block:.45rem; }
+}

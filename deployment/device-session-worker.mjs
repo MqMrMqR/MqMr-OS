@@ -1,6 +1,8 @@
 const siteOrigin = 'https://mqmr.bio';
 const prefix = '/api/device-session/';
 const backend = 'https://ebufvcuxcypoxwbvcbjg.supabase.co/functions/v1/device-sessions/';
+const hosts = new Set(['mqmr.bio','www.mqmr.bio']);
+const hsts = 'max-age=86400';
 const pages = new Set(['/', '/index.html', '/inbox.html', '/editor.html', '/privacy.html', '/downloads.html', '/Stealth', '/Stealth/', '/Stealth/index.html']);
 
 const encoder = new TextEncoder();
@@ -67,14 +69,24 @@ async function protect(request, env, route, headers) {
 export default {
   async fetch(request, env = {}) {
     const url = new URL(request.url);
+    if (url.protocol === 'http:' && hosts.has(url.hostname)) {
+      // Redirect navigation only. A credential POST over HTTP must never reach an upstream.
+      if (!['GET','HEAD'].includes(request.method)) return new Response('Use HTTPS.', {status:400});
+      return Response.redirect(siteOrigin + url.pathname + url.search, 308);
+    }
     if (!url.pathname.startsWith(prefix)) {
       const upstream = await fetch(request);
-      if (!pages.has(url.pathname) || (url.origin !== siteOrigin && url.origin !== 'https://www.mqmr.bio')) return upstream;
+      if (url.protocol !== 'https:' || !hosts.has(url.hostname)) return upstream;
       const response = new Response(upstream.body, upstream);
-      response.headers.append('Content-Security-Policy', "frame-ancestors 'none'");
-      response.headers.set('X-Frame-Options', 'DENY');
-      response.headers.set('X-Content-Type-Options', 'nosniff');
-      response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+      response.headers.set('Strict-Transport-Security', hsts);
+      if (pages.has(url.pathname)) {
+        if (!response.headers.get('Content-Security-Policy')?.includes("frame-ancestors 'none'")) {
+          response.headers.append('Content-Security-Policy', "frame-ancestors 'none'");
+        }
+        response.headers.set('X-Frame-Options', 'DENY');
+        response.headers.set('X-Content-Type-Options', 'nosniff');
+        response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+      }
       if (env.MQR_SIGNING_KEY && request.method === 'GET' && response.ok &&
           (url.pathname === '/' || url.pathname === '/index.html')) {
         const epoch = Math.floor(Date.now() / 600000);
@@ -115,7 +127,8 @@ export default {
       const output = new Headers({
         'Content-Type': 'application/json',
         'Cache-Control': 'no-store',
-        'X-Content-Type-Options': 'nosniff'
+        'X-Content-Type-Options': 'nosniff',
+        'Strict-Transport-Security': hsts
       });
       const cookies = upstream.headers.getSetCookie?.() ?? upstream.headers.getAll('Set-Cookie');
       const cookie = cookies.find(value => value.startsWith('__Host-mqr-device='));

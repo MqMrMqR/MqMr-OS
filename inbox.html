@@ -8,8 +8,8 @@
   <meta name="theme-color" content="#141414">
   <title>Inbox · MqR</title>
   <link rel="preconnect" href="https://ebufvcuxcypoxwbvcbjg.supabase.co" crossorigin>
-  <link rel="stylesheet" href="inbox.css?v=inbox-integrity-1">
-  <link rel="stylesheet" href="mail-workspace.css">
+  <link rel="stylesheet" href="inbox.css?v=82963c910948">
+  <link rel="stylesheet" href="mail-workspace.css?v=82963c910948">
 </head>
 <body>
   <section class="mailbox-gate" id="mailbox-gate" aria-labelledby="gate-title">
@@ -39,6 +39,12 @@
         <button id="commands">Commands · Ctrl K</button>
         <label class="mail-theme">Inbox theme
           <select id="mail-theme"><option value="graphite">Graphite</option><option value="tide">Deep tide</option><option value="forest">Forest</option><option value="ember">Ember</option></select>
+        </label>
+        <label class="mail-theme">Message text
+          <select id="reader-font">
+            <option value="reading">Reading</option>
+            <option value="mono">Monospace</option>
+          </select>
         </label>
         <button id="sign-out">Lock inbox</button>
       </div>
@@ -150,8 +156,8 @@
       <nav id="image-control" aria-label="Image navigation"><button id="prev-img" aria-label="Previous image">←</button><span aria-live="polite"></span><button id="next-img" aria-label="Next image">→</button></nav>
     </dialog>
   </div>
-  <script src="inbox-config.js"></script>
-  <script src="mail-core.js?v=inbox-integrity-1"></script>
-  <script type="module" src="private-inbox.js?v=flow"></script>
+  <script src="inbox-config.js?v=82963c910948"></script>
+  <script src="mail-core.js?v=82963c910948"></script>
+  <script type="module" src="private-inbox.js?v=82963c910948"></script>
 </body>
 </html>

@@ -1,9 +1,13 @@
+import { execFileSync } from 'node:child_process';
 import { cpSync, lstatSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const preview = process.argv.includes('--preview');
+if (process.env.CI && !preview) {
+  execFileSync(process.execPath, [join(root,'tools/version-assets.mjs'),'--check'], {stdio:'inherit'});
+}
 const previewRoot = join(root, '.preview');
 const output = preview ? join(previewRoot, 'site') : join(root, 'dist');
 const publicFiles = [

@@ -1,4 +1,4 @@
-import { localLockKey, lockRemembered, markLocalLock, rememberedOwnerClient } from './device-client.js?v=integrity-1';
+import { localLockKey, lockRemembered, markLocalLock, rememberedOwnerClient } from './device-client.js?v=82963c910948';
 
 export const ownerEmail = 'mqmrpc@gmail.com';
 export const ownerId = '5922fd59-f07a-4ec9-8939-abc615b7c640';

@@ -1,4 +1,5 @@
 const paths = {
+  more:'M4 12h.01m7.99 0h.01m7.99 0h.01',
   overview:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   appearance:'M12 3a9 9 0 100 18c4 0-1-6 4-6h2c5 0 4-12-6-12ZM7 11h.2M10 7.5h.2M15 8h.2M18 11h.2',
   social:'M16 8a4 4 0 11-8 0 4 4 0 018 0ZM4 21a8 7 0 0116 0',

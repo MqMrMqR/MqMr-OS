@@ -75,3 +75,11 @@
  #image-dialog { padding:.8rem; }
  #image-control { padding-bottom:env(safe-area-inset-bottom); }
 }
+
+.mail-app[data-reader-font="reading"] .mail-text {
+  font-family: system-ui, sans-serif;
+  font-size: 1rem;
+  line-height: 1.65;
+  max-inline-size: 70ch;
+}
+.mail-text :is(pre, code) { font-family: var(--mono); }

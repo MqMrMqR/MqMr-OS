@@ -98,11 +98,21 @@ test('same-origin proxy rejects redirects without forwarding their destination',
   assert.equal(result.headers.get('location'), null);
 });
 
+test('the proxy redirects cleartext navigation and rejects cleartext form submissions', async () => {
+  globalThis.fetch = async () => { assert.fail('Cleartext must not be forwarded'); };
+  const result = await proxy.fetch(new Request('http://www.mqmr.bio/Stealth/?connect=1'));
+  assert.equal(result.status, 308);
+  assert.equal(result.headers.get('location'), 'https://mqmr.bio/Stealth/?connect=1');
+  const post = await proxy.fetch(new Request('http://mqmr.bio/api/device-session/connect', {method:'POST'}));
+  assert.equal(post.status, 400);
+});
+
 test('private pages receive frame protections without replacing the origin CSP', async () => {
   globalThis.fetch = async () => new Response('page fixture', { headers: { 'Content-Security-Policy': "base-uri 'none'" } });
   const result = await proxy.fetch(new Request('https://mqmr.bio/inbox.html?fixture=1'));
   assert.equal(await result.text(), 'page fixture');
   assert.equal(result.headers.get('x-frame-options'), 'DENY');
+  assert.equal(result.headers.get('strict-transport-security'), 'max-age=86400');
   assert.equal(result.headers.get('content-security-policy'), "base-uri 'none', frame-ancestors 'none'");
 });
 

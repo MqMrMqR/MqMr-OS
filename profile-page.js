@@ -1,8 +1,8 @@
-import { enter, saveMotion } from './page-motion.js';
-import { loadProfileRecord, platforms, profileChangeKey } from './profile-content.js?v=flow';
-import { applyAppearance, normalizeAppearance, renderTitle, titleText } from './profile-appearance.js?v=flow';
-import { bindProfileDetails } from './profile-details.js?v=flow';
-import { cursorTrail } from './cursor-trail.js';
+import { enter, saveMotion } from './page-motion.js?v=82963c910948';
+import { loadProfileRecord, platforms, profileChangeKey, validateProfile } from './profile-content.js?v=82963c910948';
+import { applyAppearance, normalizeAppearance, renderTitle, titleText } from './profile-appearance.js?v=82963c910948';
+import { bindProfileDetails } from './profile-details.js?v=82963c910948';
+import { cursorTrail } from './cursor-trail.js?v=82963c910948';
 
 const site = document.querySelector('.profile-home');
 function track(platform,action) {
@@ -48,6 +48,23 @@ function replayAccess() {
 motion.addEventListener('change', replayAccess);
 replayAccess();
 let revision;
+let lastChecked = 0;
+const profiles = document.querySelector('.profiles');
+const cacheKey = 'mqr.public-profile';
+const revalidateAfter = 2 * 60 * 1000;
+
+function readCachedProfile() {
+  try {
+    const cached = JSON.parse(localStorage.getItem(cacheKey));
+    if (!cached || Date.now() - cached.savedAt >= 30 * 60 * 1000) return null;
+    return {profile: validateProfile(cached.profile, true), revision: cached.revision};
+  } catch { return null; }
+}
+
+function rememberPublicProfile(record) {
+  try { localStorage.setItem(cacheKey, JSON.stringify({...record,savedAt:Date.now()})); }
+  catch { /* Storage is optional for the public profile. */ }
+}
 let loading = false;
 let retryTimer;
 const loadError = document.querySelector('.profile-load-error');
@@ -79,6 +96,44 @@ const fallback = setTimeout(() => {
   showTitle({ name: 'Ethan', handle: 'MqMr', appearance });
 }, 390);
 
+function finishLoading() {
+  profiles.removeAttribute('data-loading');
+  profiles.removeAttribute('aria-busy');
+}
+
+function renderProfile(record) {
+  const { profile } = record;
+  clearTimeout(fallback);
+  applyAppearance(document.body, profile.appearance);
+  document.querySelector('meta[name="theme-color"]').content = profile.appearance.colors['page-background'];
+  setTrail(profile.appearance);
+  showTitle(profile);
+  document.querySelector('#profile-note').textContent = profile.note;
+  profile.order.forEach((key, index) => {
+    const link = profile.links[key];
+    const anchor = list.querySelector('[data-profile="' + key + '"]');
+    const row = anchor.parentElement;
+    if (list.children[index] !== row) list.insertBefore(row, list.children[index]);
+    row.hidden = link.hidden;
+    if (link.hidden) {
+      anchor.removeAttribute('href');
+      anchor.querySelector('strong').textContent = '';
+      anchor.querySelector('.profile-photo').removeAttribute('src');
+      return;
+    }
+    anchor.href = link.href;
+    const handle = anchor.querySelector('strong');
+    handle.textContent = link.handle;
+    handle.hidden = link.handle.toLowerCase() === platforms[key].label.toLowerCase();
+    anchor.querySelector('.profile-photo').src = link.photo || originalPhotos[key];
+  });
+  profiles.hidden = profile.order.every(key => profile.links[key].hidden);
+  saveMotion(profile.appearance.pageMotion);
+  updateProfileDetails(profile.name,profile.appearance.footer);
+  revision = record.revision;
+  finishLoading();
+}
+
 async function refreshProfile(retry = true) {
   if (loading) return;
   clearTimeout(retryTimer);
@@ -87,40 +142,17 @@ async function refreshProfile(retry = true) {
   try {
     const record = await loadProfileRecord();
     loadError.hidden = true;
-    if (revision === record.revision) return;
-    const { profile } = record;
-    clearTimeout(fallback);
-    applyAppearance(document.body, profile.appearance);
-    document.querySelector('meta[name="theme-color"]').content = profile.appearance.colors['page-background'];
-    setTrail(profile.appearance);
-    showTitle(profile);
-    document.querySelector('#profile-note').textContent = profile.note;
-    profile.order.forEach((key, index) => {
-      const link = profile.links[key];
-      const anchor = list.querySelector('[data-profile="' + key + '"]');
-      const row = anchor.parentElement;
-      if (list.children[index] !== row) list.insertBefore(row, list.children[index]);
-      row.hidden = link.hidden;
-      if (link.hidden) {
-        anchor.removeAttribute('href');
-        anchor.querySelector('strong').textContent = '';
-        anchor.querySelector('.profile-photo').removeAttribute('src');
-        return;
-      }
-      anchor.href = link.href;
-      const handle = anchor.querySelector('strong');
-      handle.textContent = link.handle;
-      handle.hidden = link.handle.toLowerCase() === platforms[key].label.toLowerCase();
-      anchor.querySelector('.profile-photo').src = link.photo || originalPhotos[key];
-    });
-    document.querySelector('.profiles').hidden = profile.order.every(key => profile.links[key].hidden);
-    saveMotion(profile.appearance.pageMotion);
-    updateProfileDetails(profile.name,profile.appearance.footer);
-    revision = record.revision;
+    lastChecked = Date.now();
+    rememberPublicProfile(record);
+    if (revision !== record.revision) renderProfile(record);
   } catch {
     if (revision === undefined) {
       if (retry) retryTimer = setTimeout(() => refreshProfile(false), 600);
-      else loadError.hidden = false;
+      else {
+        finishLoading();
+        profiles.hidden = true;
+        loadError.hidden = false;
+      }
     }
   } finally {
     loading = false;
@@ -131,10 +163,14 @@ async function refreshProfile(retry = true) {
 retryButton.addEventListener('click', () => refreshProfile());
 window.addEventListener('online', () => refreshProfile());
 window.addEventListener('storage', event => { if (event.key === profileChangeKey) refreshProfile(); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshProfile(); });
-window.addEventListener('pageshow', event => { if (event.persisted) refreshProfile(); });
+function refreshIfStale() {
+  if (!document.hidden && Date.now() - lastChecked >= revalidateAfter) refreshProfile();
+}
+document.addEventListener('visibilitychange', refreshIfStale);
+window.addEventListener('pageshow', event => { if (event.persisted) refreshIfStale(); });
+const cached = readCachedProfile();
+if (cached) renderProfile(cached);
 refreshProfile();
-setInterval(() => { if (!document.hidden) refreshProfile(); }, 30000);
 
 if (location.hostname === 'mqmr.bio' && !/^\?(access|connect)=1/.test(location.search)) {
   const count = () => {
