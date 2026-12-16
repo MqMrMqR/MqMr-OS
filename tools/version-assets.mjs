@@ -5,7 +5,7 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 // publishing so the same script URL is used everywhere within a release.
 const root = new URL('../', import.meta.url);
 const names = readdirSync(root).filter(name => /\.(html|js|css)$/.test(name)
-  && name !== 'cloudflare-mail-worker.js').concat('Stealth/index.html').sort();
+  && name !== 'cloudflare-mail-worker.js' && !/^google[0-9a-f]+\.html$/.test(name)).concat('Stealth/index.html').sort();
 const source = new Map(names.map(name => [name, readFileSync(new URL(name,root),'utf8')]));
 const reference = /(["'])((?:\.\.?\/|\/)?([\w-]+\.(?:js|css)))(?:\?v=[\w.-]+)?(?=\1)/g;
 function rewrite(text, version) {
