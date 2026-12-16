@@ -132,3 +132,27 @@ body:not([data-section=files]) #connect-panel,body:not([data-section=security]) 
   #mail-usage { margin:1.3rem 0; }
   .quota-meter > div:first-child { align-items:flex-start; flex-direction:column; gap:.15rem; }
 }
+
+#studio-nav #studio-more { display:none; }
+#studio-overflow { display:contents; }
+@media(max-width:960px) {
+ #studio-nav { overflow:visible; }
+ #studio-nav #studio-more { display:inline-flex; }
+ #studio-overflow {
+   display:none;
+   position:absolute;
+   inset-inline-end:.6rem;
+   bottom:calc(100% + .55rem);
+   min-width:12rem;
+   padding:.4rem;
+   background:#1e1d22;
+   border:1px solid var(--line);
+   border-radius:.8rem;
+   box-shadow:0 12px 25px #0006;
+ }
+ #studio-overflow[data-open] { display:grid; }
+ #studio-nav #studio-overflow button { flex-direction:row; justify-content:flex-start; padding:.65rem .8rem; gap:.65rem; font-size:.86rem; }
+ #studio-nav #studio-overflow button span,#studio-nav nav > button span { display:inline; }
+ #studio-nav nav > button { font-size:.68rem; min-height:48px; white-space:nowrap; }
+ #studio-more:is([aria-expanded=true],.section-current) { color:#d9beff; background:#2f273d; }
+}

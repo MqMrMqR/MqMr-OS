@@ -7,12 +7,12 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Admin Panel · MqR</title>
   <link rel="preconnect" href="https://ebufvcuxcypoxwbvcbjg.supabase.co" crossorigin>
-  <link rel="stylesheet" href="profile.css?v=flow">
-  <link rel="stylesheet" href="connect.css?v=dec-2">
-  <link rel="stylesheet" href="studio.css?v=mailspace">
-  <link rel="stylesheet" href="workspace-frame.css">
-  <script type="module" src="workspace-frame.js"></script>
-  <script type="module" src="editor.js?v=mailspace"></script>
+  <link rel="stylesheet" href="profile.css?v=82963c910948">
+  <link rel="stylesheet" href="connect.css?v=82963c910948">
+  <link rel="stylesheet" href="studio.css?v=82963c910948">
+  <link rel="stylesheet" href="workspace-frame.css?v=82963c910948">
+  <script type="module" src="workspace-frame.js?v=82963c910948"></script>
+  <script type="module" src="editor.js?v=82963c910948"></script>
 </head>
 <body class="studio">
   <div class="workspace-surface">
@@ -21,7 +21,10 @@
   <div class="site editor-site">
     <aside id="studio-nav" hidden>
       <a class="studio-brand" href="./">MqR <span>/ Admin</span></a>
-      <nav aria-label="Admin sections"></nav>
+      <nav aria-label="Admin sections">
+        <button type="button" id="studio-more" aria-expanded="false" aria-controls="studio-overflow">More</button>
+        <div id="studio-overflow"></div>
+      </nav>
       <a class="visit" href="./" target="_blank" rel="noopener">View website ↗</a>
       <button id="lock-editor" type="button" hidden>Lock</button>
     </aside>

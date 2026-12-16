@@ -5,13 +5,23 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; img-src 'self' data:; style-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js; connect-src 'self' https://ebufvcuxcypoxwbvcbjg.supabase.co">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Ethan {MqMr} on GitHub, Instagram, YouTube, X and Discord.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Ethan {MqMr}">
+  <meta property="og:description" content="Around the internet.">
+  <meta property="og:url" content="https://mqmr.bio/">
+  <meta property="og:image" content="https://mqmr.bio/profiles/share-v1.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Ethan {MqMr} on mqmr.bio">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://mqmr.bio/">
   <meta name="theme-color" content="#141414">
   <title>Ethan {MqMr};</title>
   <link rel="icon" href="profiles/mqmr.webp" type="image/webp">
   <link rel="preconnect" href="https://ebufvcuxcypoxwbvcbjg.supabase.co" crossorigin>
-  <link rel="stylesheet" href="profile.css?v=flow">
-  <script type="module" src="access.js?v=flow"></script>
-  <script type="module" src="profile-page.js?v=e21e5368"></script>
+  <link rel="stylesheet" href="profile.css?v=82963c910948">
+  <script type="module" src="access.js?v=82963c910948"></script>
+  <script type="module" src="profile-page.js?v=82963c910948"></script>
 </head>
 <body class="profile-design">
   <div class="site profile-home">
@@ -34,8 +44,9 @@
         <p><span class="comment-marker" aria-hidden="true">// </span><span id="profile-note">Around the internet.</span></p>
       </section>
 
-      <section class="profiles" aria-labelledby="profiles-title" hidden>
+      <section class="profiles" aria-labelledby="profiles-title" aria-busy="true" data-loading>
         <h2 id="profiles-title">Social profiles</h2>
+        <div class="profile-skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
         <ul class="profile-list">
           <li hidden><a class="profile" target="_blank" rel="noopener noreferrer" data-profile="github">
             <img class="profile-photo" src="profiles/mqmr.webp" alt="" width="44" height="44">

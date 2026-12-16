@@ -1,4 +1,4 @@
-import { decorate } from './ui-icons.js';
+import { decorate } from './ui-icons.js?v=82963c910948';
 
 const $ = selector => document.querySelector(selector);
 function setting(name, value) {
@@ -11,6 +11,16 @@ function setting(name, value) {
 export function workspace() {
   const root = $('#mailbox'), split = $('.mail-split'), bar = $('#mail-divider');
   const collapse = $('#collapse'), theme = $('#mail-theme'), palette = $('#palette');
+  const readerFont = $('#reader-font');
+  readerFont.value = setting('readerFont') === 'mono' ? 'mono' : 'reading';
+  function applyReaderFont() {
+    root.dataset.readerFont = readerFont.value;
+  }
+  applyReaderFont();
+  readerFont.onchange = () => {
+    applyReaderFont();
+    setting('readerFont', readerFont.value);
+  };
   const compose = $('#compose-dialog'), drawer = $('#mobile-mailboxes');
   for (const [id,key] of Object.entries({compose:'compose',connect:'add',aliases:'files',disconnect:'remove',commands:'command','sign-out':'lock'}))
     decorate($('#'+id),key);

@@ -1,17 +1,37 @@
-import { mailUsage } from './mail-usage.js';
-import { enter } from './page-motion.js';
-import { decorate } from './ui-icons.js';
-import { request } from './connect.js?v=dec-2';
+import { mailUsage } from './mail-usage.js?v=82963c910948';
+import { enter } from './page-motion.js?v=82963c910948';
+import { decorate } from './ui-icons.js?v=82963c910948';
+import { request } from './connect.js?v=82963c910948';
 
 const sections = { overview:'Overview', appearance:'Appearance', social:'Social accounts',
   analytics:'Analytics', mailbox:'Mail usage', files:'Connect', activity:'Activity log', security:'Security' };
 const $ = selector => document.querySelector(selector);
 const nav = $('#studio-nav');
 const historyLimit = 60;
+const mobileSections = new Set(['overview','appearance','mailbox','files']);
 
 export function createStudio({ read, apply, canEdit, mark }) {
   let past = [], next = [], initial = '', baseline = '', section, owner, demo, seq = 0;
   const quota = mailUsage();
+  const primary = nav.querySelector('nav');
+  const overflow = $('#studio-overflow');
+  const more = $('#studio-more');
+  decorate(more,'more','More');
+
+  function toggleMore(open) {
+    overflow.toggleAttribute('data-open', open);
+    more.setAttribute('aria-expanded', String(open));
+  }
+  more.onclick = () => toggleMore(!overflow.hasAttribute('data-open'));
+  document.addEventListener('click', event => {
+    if (!primary.contains(event.target)) toggleMore(false);
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && overflow.hasAttribute('data-open')) {
+      toggleMore(false);
+      more.focus();
+    }
+  });
   const form = $('#profile-editor');
   const [identity, appearance, links] = form.querySelectorAll('fieldset');
   const undo = $('#undo'), redo = $('#redo');
@@ -84,6 +104,9 @@ export function createStudio({ read, apply, canEdit, mark }) {
   $('#events-refresh').onclick = summary;
   function go(key) {
     if (!Object.hasOwn(sections,key)) key = 'overview';
+    if (overflow.contains(document.activeElement) && more.getClientRects().length) more.focus();
+    toggleMore(false);
+    more.classList.toggle('section-current', !mobileSections.has(key));
     const changed = section && section !== key;
     section = key;
     document.body.dataset.section = key;
@@ -115,7 +138,8 @@ export function createStudio({ read, apply, canEdit, mark }) {
     button.type = 'button';
     button.dataset.go = key;
     decorate(button,key === 'mailbox' ? 'ALL' : key,name);
-    nav.querySelector('nav').append(button);
+    if (mobileSections.has(key)) primary.insertBefore(button, more);
+    else overflow.append(button);
   }
   document.querySelectorAll('[data-go]').forEach(button => button.onclick = () => go(button.dataset.go));
   form.addEventListener('invalid',event=>{
@@ -138,6 +162,7 @@ export function createStudio({ read, apply, canEdit, mark }) {
     },
     hide() {
       seq++;
+      toggleMore(false);
       quota.clear();
       section = null;
       delete document.body.dataset.section;

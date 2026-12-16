@@ -1,9 +1,9 @@
-import { enter, saveMotion } from './page-motion.js';
-import { isLocalPreview } from './preview-mode.js';
-import { url, publishableKey } from './mail-access.js?v=integrity-1';
-import { bindPointer } from './profile-details.js?v=studio';
-import { normalizeAppearance } from './profile-appearance.js?v=studio';
-import { cursorTrail } from './cursor-trail.js';
+import { enter, saveMotion } from './page-motion.js?v=82963c910948';
+import { isLocalPreview } from './preview-mode.js?v=82963c910948';
+import { url, publishableKey } from './mail-access.js?v=82963c910948';
+import { bindPointer } from './profile-details.js?v=82963c910948';
+import { normalizeAppearance } from './profile-appearance.js?v=82963c910948';
+import { cursorTrail } from './cursor-trail.js?v=82963c910948';
 
 enter(document.querySelector('main'));
 if (!isLocalPreview) {

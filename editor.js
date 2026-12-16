@@ -1,15 +1,15 @@
-import { enter, saveMotion } from './page-motion.js';
-import { createStudio } from './studio.js?v=mailspace';
-import { isLocalPreview } from './preview-mode.js';
-import { manageTraffic } from './traffic.js?v=flow';
-import { manageConnect } from './connect-admin.js?v=studio';
-import { isOwner, lockOwner, onLocalLock, verifiedOwnerClient } from './mail-access.js?v=integrity-1';
-import { loadProfileRecord, platforms, profileChangeKey, saveProfile } from './profile-content.js?v=flow';
-import { manageDevices } from './device-client.js?v=integrity-1';
-import { appearanceLimits, applyAppearance, colorGroups, normalizeAppearance, renderTitle, socialColorLabels } from './profile-appearance.js?v=flow';
-import { bindProfileDetails } from './profile-details.js?v=flow';
-import { cursorTrail } from './cursor-trail.js?v=frames';
-import { presetPalette, presetTextKeys, themePresets } from './profile-themes.js?v=flow';
+import { enter, saveMotion } from './page-motion.js?v=82963c910948';
+import { createStudio } from './studio.js?v=82963c910948';
+import { isLocalPreview } from './preview-mode.js?v=82963c910948';
+import { manageTraffic } from './traffic.js?v=82963c910948';
+import { manageConnect } from './connect-admin.js?v=82963c910948';
+import { isOwner, lockOwner, onLocalLock, verifiedOwnerClient } from './mail-access.js?v=82963c910948';
+import { loadProfileRecord, platforms, profileChangeKey, saveProfile } from './profile-content.js?v=82963c910948';
+import { manageDevices } from './device-client.js?v=82963c910948';
+import { appearanceLimits, applyAppearance, colorGroups, normalizeAppearance, renderTitle, socialColorLabels } from './profile-appearance.js?v=82963c910948';
+import { bindProfileDetails } from './profile-details.js?v=82963c910948';
+import { cursorTrail } from './cursor-trail.js?v=82963c910948';
+import { presetPalette, presetTextKeys, themePresets } from './profile-themes.js?v=82963c910948';
 
 const $ = selector => document.querySelector(selector);
 const form = $('#profile-editor');

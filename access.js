@@ -1,8 +1,8 @@
-import { enter } from './page-motion.js';
-import { isLocalPreview } from './preview-mode.js';
-import { deviceSessionsAvailable, hasRememberedHint, rememberDevice, rememberedOwnerClient } from './device-client.js?v=integrity-1';
-import { allowTabSession, hasTabSession, isOwner, mailboxClient, ownerEmail, sessionStorageKey } from './mail-access.js?v=integrity-1';
-import { signInGuest } from './connect.js';
+import { enter } from './page-motion.js?v=82963c910948';
+import { isLocalPreview } from './preview-mode.js?v=82963c910948';
+import { deviceSessionsAvailable, hasRememberedHint, rememberDevice, rememberedOwnerClient } from './device-client.js?v=82963c910948';
+import { allowTabSession, hasTabSession, isOwner, mailboxClient, ownerEmail, sessionStorageKey } from './mail-access.js?v=82963c910948';
+import { signInGuest } from './connect.js?v=82963c910948';
 
 if (window.self !== window.top) throw new Error('Open MqR directly to sign in.');
 
@@ -36,8 +36,8 @@ function openAccess(forEditor) {
   if (dialog.open || busy) return;
   password.autocomplete = isLocalPreview ? 'off' : 'current-password';
   editor = forEditor;
-  $('#access-title').textContent = editor ? 'Private server' : 'Private inbox';
-  $('#password-label').textContent = editor ? 'Server password' : 'Password';
+  $('#access-title').textContent = editor ? 'Guest downloads' : 'Private inbox';
+  $('#password-label').textContent = 'Password';
   $('#unlock').textContent = editor ? 'Connect' : 'Continue';
   $('#email-field').hidden = isLocalPreview && editor;
   email.required = !$('#email-field').hidden;
