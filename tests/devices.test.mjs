@@ -112,7 +112,7 @@ test('private pages receive frame protections without replacing the origin CSP',
   const result = await proxy.fetch(new Request('https://mqmr.bio/inbox.html?fixture=1'));
   assert.equal(await result.text(), 'page fixture');
   assert.equal(result.headers.get('x-frame-options'), 'DENY');
-  assert.equal(result.headers.get('strict-transport-security'), 'max-age=86400');
+  assert.equal(result.headers.get('strict-transport-security'), 'max-age=604800');
   assert.equal(result.headers.get('content-security-policy'), "base-uri 'none', frame-ancestors 'none'");
 });
 
@@ -245,6 +245,8 @@ test('remembered devices require MFA, encrypt tokens, proxy authorized mail, and
 test('Connect scopes lists and transfers to each guest, separately from MFA administration', async () => {
   const ids = [crypto.randomUUID(), crypto.randomUUID()];
   let reserved = false;
+  let receipt, confirmed=0;
+  const material=crypto.getRandomValues(new Uint8Array(44));
   let reads = 0;
   const folders = new Map(ids.map(id => [id, []]));
   const sessions = new Map();
@@ -257,7 +259,7 @@ test('Connect scopes lists and transfers to each guest, separately from MFA admi
     async list(id) { return { data: folders.get(id) }; },
     async download(path) {
       reads++;
-      assert.ok(reserved);
+      assert.ok(!reserved);
       const [id, key] = path.split('/');
       if (!folders.get(id)?.some(item => item.name === key)) return { error: true };
       return { data: new Blob([id]) };
@@ -268,17 +270,18 @@ test('Connect scopes lists and transfers to each guest, separately from MFA admi
     rpc(name, args) {
       if (name === 'inbox_quota') return { data: { storageMiB:128 } };
       if (name === 'set_inbox_quota') return { data: { storageMiB:args.p_mib } };
+      if (name === 'site_health') return {data:{inbound:null,outbound:null,errors:[]}};
       if (name === 'admin_summary') return { data: { events: [] } };
       if (name === 'mail_timeline') return { data: [{ id: args.p_id }] };
-      if (name === 'connect_reserve') {
-        if (reserved || sessions.get(args.p_session) !== args.p_id) return {data:null};
-        reserved = true;
-        return {data:'lease'};
-      }
-      if (name === 'connect_finish') {
-        assert.equal(args.p_lease,'lease');
-        reserved = false;
-        return {data:args.p_success};
+      if (name==='connect_delivery_step') {
+        assert.equal(sessions.get(args.p_session),args.p_id);
+        if (args.p_step==='begin') return {data:reserved?null:'ready'};
+        if (args.p_step==='seal') { receipt=args.p_value; return {data:'sealed'}; }
+        if (args.p_step==='confirm') {
+          if (args.p_value!==receipt) return {data:null};
+          confirmed++;
+        }
+        return {data:Buffer.from(material).toString('base64')};
       }
       assert.equal(name, 'connect_login');
       const id = ids[Number(args.p_email[0])];
@@ -310,10 +313,12 @@ test('Connect scopes lists and transfers to each guest, separately from MFA admi
   }), { ...env, connectClient: async () => client }, {});
   assert.equal((await hit({ op: 'accounts' }, null, true)).status, 401);
   assert.equal((await hit({ op: 'accounts' }, accessToken({ aal: 'aal1' }), true)).status, 401);
-  for (const op of ['timeline','overview','inbox-quota','set-inbox-quota']) {
+  for (const op of ['timeline','overview','inbox-quota','set-inbox-quota','health','welcome']) {
     assert.equal((await hit({ op, id: ids[0] }, null, true)).status,401);
     assert.equal((await hit({ op, id: ids[0] }, accessToken({ aal:'aal1' }),true)).status,401);
   }
+  assert.deepEqual(await (await hit({op:'health'},accessToken(),true)).json(),
+    {inbound:null,outbound:null,errors:[],storage:true});
   assert.deepEqual(await (await hit({op:'overview'},accessToken(),true)).json(),{events:[]});
   assert.deepEqual(await (await hit({op:'timeline',id:ids[0]},accessToken(),true)).json(),{messages:[{id:ids[0]}]});
   assert.equal((await hit({op:'timeline',id:'invalid'},accessToken(),true)).status,400);
@@ -332,14 +337,24 @@ test('Connect scopes lists and transfers to each guest, separately from MFA admi
     const other = ids[1 - i];
     const { files } = await (await hit({ op: 'list', token, id: other })).json();
     assert.deepEqual(files.map(f => f.name), ['ملف ' + i + '.txt']);
-    assert.equal(await (await hit({ op: 'transfer', key: files[0].key, token })).text(), ids[i]);
+    const body={op:'transfer',key:files[0].key,token,offset:0,attempt:crypto.randomUUID()};
+    const initial = new Uint8Array(await (await hit(body)).arrayBuffer());
+    const rest = new Uint8Array(await (await hit({...body,offset:8})).arrayBuffer());
+    assert.deepEqual(rest,initial.slice(8));
+    assert.equal(confirmed,i);
+    const proof=Buffer.from(await crypto.subtle.digest('SHA-256',initial)).toString('hex');
+    const result=await hit({...body,op:'confirm',receipt:proof});
+    const raw=Buffer.from((await result.json()).material,'base64');
+    const aes=await crypto.subtle.importKey('raw',raw.subarray(0,32),'AES-GCM',false,['decrypt']);
+    assert.equal(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:raw.subarray(32)},aes,initial)),ids[i]);
+    assert.equal(confirmed,i+1);
     reserved = true;
     const prior = reads;
-    assert.equal((await hit({op:'transfer',key:files[0].key,token})).status,409);
+    assert.equal((await hit(body)).status,409);
     assert.equal(reads,prior);
     reserved = false;
     assert.equal((await hit({ op: 'download', key: files[0].key, token })).status, 400);
-    assert.equal((await hit({ op: 'transfer', key: folders.get(other)[0].name, token, id: other })).status, 404);
+    assert.equal((await hit({ ...body, key: folders.get(other)[0].name, token, id: other })).status, 404);
     assert.equal(reserved,false);
     assert.equal((await hit({ op: 'transfer', key: '../' + other + '/file', token })).status, 400);
     for (const op of ['upload', 'accounts', 'remove', 'toggle', 'reset', 'share', 'file-policy', 'account-policy', 'traffic', 'inbox-quota', 'set-inbox-quota', 'overview', 'timeline']) {

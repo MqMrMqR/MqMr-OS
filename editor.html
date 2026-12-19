@@ -7,12 +7,12 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Admin Panel · MqR</title>
   <link rel="preconnect" href="https://ebufvcuxcypoxwbvcbjg.supabase.co" crossorigin>
-  <link rel="stylesheet" href="profile.css?v=82963c910948">
-  <link rel="stylesheet" href="connect.css?v=82963c910948">
-  <link rel="stylesheet" href="studio.css?v=82963c910948">
-  <link rel="stylesheet" href="workspace-frame.css?v=82963c910948">
-  <script type="module" src="workspace-frame.js?v=82963c910948"></script>
-  <script type="module" src="editor.js?v=82963c910948"></script>
+  <link rel="stylesheet" href="profile.css?v=09407c74da9a">
+  <link rel="stylesheet" href="connect.css?v=09407c74da9a">
+  <link rel="stylesheet" href="studio.css?v=09407c74da9a">
+  <link rel="stylesheet" href="workspace-frame.css?v=09407c74da9a">
+  <script type="module" src="workspace-frame.js?v=09407c74da9a"></script>
+  <script type="module" src="editor.js?v=09407c74da9a"></script>
 </head>
 <body class="studio">
   <div class="workspace-surface">
@@ -31,7 +31,9 @@
     <main class="editor-layout">
       <header class="studio-top">
         <h1>Admin Panel</h1>
+        <button type="button" id="run-command" hidden aria-label="Search settings and commands" title="Commands · Ctrl K">⌘ K</button>
         <div class="edit-actions" hidden>
+          <button id="compare" type="button" title="Compare changes">Compare</button>
           <button id="undo" type="button" disabled>Undo</button>
           <button id="redo" type="button" disabled>Redo</button>
           <button class="access-button" id="save-profile" type="submit" form="profile-editor">Save profile</button>
@@ -39,6 +41,15 @@
         <button id="mobile-lock" type="button" hidden>Lock</button>
       </header>
       <p id="demo-notice" hidden>These controls are available when you sign in to the live site.</p>
+      <button id="quota-warning" data-go="mailbox" aria-live="polite" hidden></button>
+      <section id="operations" aria-label="Service status" hidden>
+        <p class="file-note">Last observed mail activity does not verify current delivery.</p>
+        <button type="button" id="check-services" class="connect-button">Check now ↻</button>
+        <dl id="service-report" aria-live="polite"></dl>
+        <h2>Operational errors</h2>
+        <p class="file-note">Session gateway · Server errors by minute · Last 14 days</p>
+        <ol id="failure-log"></ol>
+      </section>
       <section id="overview" hidden>
         <div class="metrics">
           <button data-go="analytics"><span>Homepage views</span><strong id="views-total">—</strong></button>
@@ -127,6 +138,18 @@
         <fieldset>
           <legend>Social profiles</legend>
           <div id="edit-links"></div>
+        </fieldset>
+        <fieldset id="temp-settings" hidden>
+          <legend>Temp Settings</legend>
+          <p class="file-note">Try each effect in the preview. Save profile publishes your choices.</p>
+          <label class="check-row"><input data-fx="typing" type="checkbox"> Human typing</label>
+          <label class="check-row"><input data-fx="glow" type="checkbox"> Social glow</label>
+          <label class="check-row"><input data-fx="arrow" type="checkbox"> Arrow glide</label>
+          <label class="check-row"><input data-fx="tilt" type="checkbox"> Portrait depth</label>
+          <label class="check-row"><input data-fx="ripple" type="checkbox"> Click ripple</label>
+          <p class="file-note">Shared background · Home, Stealth, Admin and Downloads</p>
+          <label class="check-row"><input data-fx="dots" type="checkbox"> Dot grid</label>
+          <label class="check-row"><input data-fx="spotlight" type="checkbox"> Spotlight</label>
         </fieldset>
       </form>
             <section class="appearance-preview" aria-label="Live preview">
@@ -253,6 +276,10 @@
             <button class="connect-button">Save limits</button>
           </form>
           <p class="file-note">Dates use your local time. Leave blank for no expiry or limit. Limits include past downloads.</p>
+          <form id="welcome-form" class="guest-row" method="post">
+            <label>Welcome message<input id="welcome-text" dir="auto" maxlength="400" placeholder="Optional greeting for this guest"></label>
+            <button class="connect-button" type="submit">Save greeting</button>
+          </form>
           <form class="guest-row" id="guest-upload" method="post">
             <label id="drop-files">Drop files here or choose files · 25 MB each<input type="file" id="guest-files" multiple required></label>
             <label>Files expire<input type="datetime-local" name="until"></label>
@@ -260,6 +287,8 @@
             <label class="share-check"><input type="checkbox" name="only"> Only via one-time link</label>
             <button type="submit" class="access-button">Upload ↑</button>
           </form>
+          <ol id="upload-queue" aria-live="polite"></ol>
+          <button class="connect-button" id="retry-files" type="button" hidden>Retry failed files</button>
           <progress id="upload-progress" max="100" value="0" hidden></progress>
           <div id="sharing" hidden>
             <label>One-time link · Requires guest login · Valid up to 24 hours<input id="share-url" readonly></label>
@@ -279,5 +308,10 @@
   </div>
     </div>
   </div>
+  <dialog id="studio-tools" aria-labelledby="tools-title">
+    <div class="dialog-heading"><h2 id="tools-title"></h2><button type="button" class="close-button" aria-label="Close">×</button></div>
+    <input id="settings-query" type="search" placeholder="Find settings or commands…" aria-label="Search settings">
+    <div id="tools-list"></div>
+  </dialog>
 </body>
 </html>

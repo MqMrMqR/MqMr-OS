@@ -1,10 +1,10 @@
-import { workspace, conversation, bindSwipe, gallery } from './mail-workspace.js?v=82963c910948';
-import { decorate } from './ui-icons.js?v=82963c910948';
-import { request as ownerRequest } from './connect.js?v=82963c910948';
-import { attachmentImageType, renderMessageBody } from './mail-format.js?v=82963c910948';
-import { richComposer } from './mail-compose.js?v=82963c910948';
-import { openDrafts } from './mail-drafts.js?v=82963c910948';
-import { gmailMailQuery, hasMailSearch, matchesMailSearch, parseMailSearch } from './mail-search.js?v=82963c910948';
+import { workspace, conversation, bindSwipe, gallery } from './mail-workspace.js?v=09407c74da9a';
+import { decorate } from './ui-icons.js?v=09407c74da9a';
+import { request as ownerRequest } from './connect.js?v=09407c74da9a';
+import { attachmentImageType, renderMessageBody } from './mail-format.js?v=09407c74da9a';
+import { richComposer } from './mail-compose.js?v=09407c74da9a';
+import { openDrafts } from './mail-drafts.js?v=09407c74da9a';
+import { gmailMailQuery, hasMailSearch, matchesMailSearch, parseMailSearch } from './mail-search.js?v=09407c74da9a';
 
 /* Gmail tokens stay in memory and never pass through the site backend. */
 export function initializeInbox(siteBackend) {
@@ -62,6 +62,7 @@ export function initializeInbox(siteBackend) {
  const summaries = new Map();
  const bodies = new Map();
  const listFreshness = 12000;
+ const rowTimes = new Intl.DateTimeFormat(undefined, {hour:'numeric',minute:'2-digit'});
  const rowDates = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
   const draftStorage = openDrafts(globalThis.indexedDB, {
    preview, key: preview ? undefined : async () => (await domain('draft-key')).key
@@ -119,26 +120,107 @@ export function initializeInbox(siteBackend) {
  function senderName(value) {
   return String(value || '').replace(/\s*<[^>]*>\s*$/, '').replace(/^"|"$/g, '').trim() || String(value || 'Unknown sender');
  }
+ function highlight(root, terms) {
+  const words = terms.filter(Boolean).map(term => term.replace(/[.*+?^$()|[\]\\{}]/g,'\\$&'));
+  if (!words.length) return;
+  const pattern = new RegExp(words.join('|'),'giu');
+  const walker = document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  let left = 300;
+  for (const node of nodes) {
+   if (!left || node.parentElement.closest('mark')) continue;
+   const parts = [];
+   let start = 0;
+   for (const match of node.data.matchAll(pattern)) {
+    parts.push(node.data.slice(start,match.index),text('mark',match[0]));
+    start = match.index + match[0].length;
+    if (!--left) break;
+   }
+   if (parts.length) {
+    for (let parent=node.parentElement; parent && parent!==root; parent=parent.parentElement) {
+     if (parent.matches('details.mail-quote')) parent.open=true;
+    }
+    node.replaceWith(...parts,node.data.slice(start));
+   }
+  }
+ }
+ const batch = $('#batch');
+ const selectedIds = new Set();
+ let applying = false;
+ function syncBatch() {
+  const active = view.rows.filter(row=>!row.localDraft);
+  const ids = new Set(active.map(row=>row.id));
+  for (const id of selectedIds) if (!ids.has(id)) selectedIds.delete(id);
+  batch.hidden = !selectedIds.size;
+  $('#selected-count').textContent = selectedIds.size + ' selected';
+  $('#all-rows').disabled = selectedIds.size === active.length;
+  batch.querySelector('[data-action=archive]').hidden = view.folder !== 'INBOX';
+  batch.querySelector('[data-action=trash]').textContent = view.folder==='TRASH'?'Restore':'Trash';
+  for (const input of $('#messages').querySelectorAll('input')) input.checked = selectedIds.has(input.value);
+ }
+ $('#all-rows').onclick = () => {
+  view.rows.filter(row=>!row.localDraft).forEach(row=>selectedIds.add(row.id));
+  syncBatch();
+ };
+ $('#clear-rows').onclick = () => { selectedIds.clear(); syncBatch(); };
+ for (const action of batch.querySelectorAll('[data-action]')) action.onclick = () =>
+   applyRows(view.rows.filter(row=>selectedIds.has(row.id)),action.dataset.action);
+ async function applyRows(rows, action) {
+  if (applying || !rows.length) return;
+  const context = view;
+  const flags = {read:{unread:false}, unread:{unread:true}, star:{starred:true}, unstar:{starred:false},
+   trash:{trash:context.folder!=='TRASH'}, archive:{archive:true}}[action];
+  if (action==='trash' && rows.length>1 && !confirm('Update Trash for '+rows.length+' messages?')) return;
+  applying = true;
+  batch.inert = true;
+  let failed = 0, completed = 0;
+  try {
+   for (const row of rows) {
+    if (view!==context || disposed) break;
+    try {
+     await modify(row.id,flags,context.key);
+     completed++;
+     if (view!==context || disposed) { forgetAccount(context.key); break; }
+     selectedIds.delete(row.id);
+     updateRows(context.key,row,flags,action==='trash'||action==='archive');
+     if (lastMessageButton?.dataset.id===row.id) resetReader();
+    } catch { failed++; }
+   }
+   if (context===view && !disposed) {
+    paintRows(view);
+    status(completed+' updated'+(failed?' · '+failed+' failed. Retry the remaining messages.':''));
+   }
+  } finally { applying=false; batch.inert=false; }
+ }
  function renderRow(message) {
   const button = text('button', '', `message-row${message.unread ? ' unread' : ''}`);
   button.dataset.id = message.id;
   const top = text('span', '', 'message-top');
-  const sender = text('span', senderName(message.from), 'message-sender');
+  const outgoing = message.localDraft || ['DRAFT','SENT'].includes(view?.folder);
+  const sender = text('span', outgoing ? 'To ' + (message.to ? senderName(message.to) : '(no recipient)') : senderName(message.from), 'message-sender');
   sender.dir = 'auto';
   const hue = [...(message.from || '')].reduce((n,c)=>(n*31+c.codePointAt(0))%360,0);
   sender.style.setProperty('--sender', 'hsl('+hue+' 54% 78%)');
   const date = new Date(message.date || message.created_at);
-  const dateLabel = text('time', Number.isFinite(date.getTime()) ? rowDates.format(date) : '', 'message-date');
+  const today = date.toDateString() === new Date().toDateString();
+  const dateLabel = text('time', Number.isFinite(date.getTime()) ? (today ? rowTimes : rowDates).format(date) : '', 'message-date');
+  dateLabel.title = date.toLocaleString();
   const rowState = text('span', message.starred ? '★' : '', 'row-star');
   rowState.setAttribute('aria-label', 'Starred');
   rowState.hidden = !message.starred;
   top.append(sender, rowState, dateLabel);
    const subject = text('span', (message.localDraft && view?.folder !== 'LOCAL_DRAFTS' ? 'Draft · ' : '') +
     (message.subject || '(No subject)'), 'message-subject');
-  const teaser = text('span', (message.snippet || '').split(/\s+On\s.{0,220}?\bwrote\s*:|\n\s*>/i)[0], 'message-snippet');
+  const snippet = message.snippet || '';
+  const pos = Math.min(...view.criteria.terms.map(s=>snippet.toLowerCase().indexOf(s.toLowerCase())).filter(i=>i>=0));
+  const teaser = text('span', Number.isFinite(pos) ? (pos>18?'…':'')+snippet.slice(Math.max(0,pos-16),pos+150) : snippet.split(/\s+On\s.{0,220}?\bwrote\s*:|\n\s*>/i)[0], 'message-snippet');
   subject.dir = teaser.dir = 'auto';
   const entry = text('span', '', 'message-entry');
   entry.append(top, subject, teaser);
+  highlight(subject,[...view.criteria.terms,view.criteria.subject]);
+  highlight(teaser,view.criteria.terms);
+  highlight(sender,[...view.criteria.terms, outgoing ? view.criteria.to : view.criteria.from]);
   button.append(entry);
   if (!message.localDraft) bindSwipe(button,message,async flags=>{
    const context = view;
@@ -151,7 +233,34 @@ export function initializeInbox(siteBackend) {
    finally { button.disabled=false; }
   });
   button.onclick = () => message.localDraft ? compose(null, message.localDraft) : read(message, button);
-  return button;
+  const line = text('div','','mail-line');
+  line.dataset.id = message.id;
+  line.append(button);
+  if (!message.localDraft) {
+   const check = document.createElement('input');
+   check.type = 'checkbox';
+   check.value = message.id;
+   check.setAttribute('aria-label','Select '+(message.subject || 'message'));
+   check.onchange = () => {
+    if (check.checked) selectedIds.add(message.id);
+    else selectedIds.delete(message.id);
+    syncBatch();
+   };
+   const actions = text('div','','quick-mail');
+   for (const [name, icon] of [['Star','STARRED'],['Mark read','ALL'],['Trash','TRASH']]) {
+    const quick = text('button');
+    quick.type = 'button';
+    quick.dataset.quick=icon;
+    decorate(quick,icon,name==='Trash' && view.folder==='TRASH'?'Restore':
+      name==='Star' && message.starred?'Unstar':name==='Mark read' && !message.unread?'Mark unread':name,true);
+    quick.onclick = () => applyRows([message], name==='Star' ? (message.starred?'unstar':'star') :
+      name==='Trash' ? 'trash' : (message.unread?'read':'unread'));
+    actions.append(quick);
+   }
+   line.prepend(check);
+   line.append(actions);
+  }
+  return line;
  }
  function cacheKey(...parts) { return JSON.stringify(parts); }
  function remember(cache, id, entry, limit) {
@@ -169,7 +278,8 @@ export function initializeInbox(siteBackend) {
   const focused = document.activeElement?.dataset.id;
   const box = $('#messages');
   box.replaceChildren(...request.rows.map(renderRow));
-  for (const button of box.children) {
+  syncBatch();
+  for (const button of box.querySelectorAll('.message-row')) {
    if (button.dataset.id === selected) {
     button.classList.add('selected');
     button.setAttribute('aria-current', 'true');
@@ -187,10 +297,10 @@ export function initializeInbox(siteBackend) {
    key: request.key, rows: request.rows, page: request.page, time: Date.now()
   }, 12);
  }
- async function gmailSummaries(ids, request, force) {
+ async function gmailSummaries(ids, request, force, showFirst) {
   const { key, controller } = request;
   const rows = new Array(ids.length);
-  let index = 0;
+  let index = 0, ready = 0;
   const worker = async () => {
    while (!controller.signal.aborted && index < ids.length) {
     const position = index++;
@@ -199,6 +309,7 @@ export function initializeInbox(siteBackend) {
     const cached = summaries.get(id);
     if (!force && cached && Date.now() - cached.time < listFreshness) {
      rows[position] = cached.value;
+     if (++ready === 6) showFirst(rows.filter(Boolean));
      continue;
     }
      try {
@@ -212,23 +323,40 @@ export function initializeInbox(siteBackend) {
       request.partial = true;
       if (cached) rows[position] = cached.value;
      }
+    if (++ready === 6) showFirst(rows.filter(Boolean));
    }
   };
   await Promise.all(Array.from({ length: Math.min(6, ids.length) }, worker));
    return rows.filter(Boolean);
  }
+  function draftRow(item) {
+   return { id: item.id, from: item.from, to: item.to, subject: item.subject, body: item.text, snippet: item.text,
+    date: item.updatedAt, hasAttachments: item.hasAttachments, localDraft: item };
+  }
+  function showSavedDraft(item) {
+   if (disposed || !view || view.key !== item.account ||
+       !(view.folder === 'LOCAL_DRAFTS' || (view.folder === 'ALL' && activeSearch))) return;
+   const next = draftRow(item);
+   const rows = view.rows.filter(row=>!row.localDraft || row.id !== item.id);
+   if (matchesMailSearch(next, view.criteria)) rows.unshift(next);
+   if (rows.length === view.rows.length && !rows.includes(next)) return;
+   view.rows = rows;
+   paintRows(view);
+   if (!view.loading) status(rows.length ? '' : 'No messages match these filters.');
+  }
   async function searchDrafts(key, criteria) {
    const storage = await requireDraftStorage();
    return (await storage.list(key)).sort((a, b) => b.updatedAt - a.updatedAt)
-    .map(item => ({ id: item.id, from: item.from, to: item.to, subject: item.subject, body: item.text, snippet: item.text,
-     date: item.updatedAt, hasAttachments: item.hasAttachments, localDraft: item }))
+    .map(draftRow)
     .filter(item => matchesMailSearch(item, criteria));
   }
  async function load(append = false, force = false) {
   if (!current || (append && (!view?.page || view.loading))) return;
   let cached;
   if (!append) {
+   selectedIds.clear();
    view?.controller.abort();
+   $('#messages').removeAttribute('aria-busy');
    const criteria = activeSearch?.criteria || { terms: [] };
     const target = activeSearch?.scope === 'all' ? 'ALL' : folder;
    const id = cacheKey(current, target, criteria);
@@ -239,7 +367,7 @@ export function initializeInbox(siteBackend) {
    $('.message-list').scrollTop = 0;
    $('#mailbox-count').textContent = current === 'domain' ? (preview ? 'preview@example.test' : 'All addresses at @mqmr.bio') : current;
    if (target === 'LOCAL_DRAFTS') $('#mailbox-count').textContent = 'Saved on this device';
-   $('#mailbox-title').textContent = hasMailSearch(criteria) ? 'Search results' : folders[folder];
+   $('#mobile-folder').textContent = $('#mailbox-title').textContent = hasMailSearch(criteria) ? 'Search results' : folders[folder];
    paintRows(view);
    status(cached && !view.rows.length ? 'No messages in this mailbox.' : '');
    if (!force && cached && Date.now() - cached.time < listFreshness) {
@@ -254,7 +382,8 @@ export function initializeInbox(siteBackend) {
   const searching = hasMailSearch(criteria);
   const page = append ? request.page : null;
   request.loading = true;
-   request.partial = false;
+  request.partial = false;
+  $('#messages').setAttribute('aria-busy','true');
   $('#more').disabled = true;
   if (!cached || !request.rows.length || force) status(append ? 'Loading more…' : 'Loading mail…');
   try {
@@ -275,7 +404,15 @@ export function initializeInbox(siteBackend) {
     if (page) params.set('pageToken', page);
     const result = await gmail('messages?' + params, { signal: controller.signal }, key);
     next = result.nextPageToken;
-    rows = await gmailSummaries(result.messages || [], request, force);
+    rows = await gmailSummaries(result.messages || [], request, force, partial => {
+     if (controller.signal.aborted || request !== view || append || request.rows.length || !partial.length) return;
+     request.streaming = true;
+     $('#messages').removeAttribute('aria-busy');
+     request.rows = partial;
+     paintRows(request);
+     status('Loading remaining messages…');
+    });
+    request.streaming = false;
    }
     let draftSearchFailed = false;
     if (searching && targetFolder === 'ALL' && !append) {
@@ -283,23 +420,25 @@ export function initializeInbox(siteBackend) {
      catch { draftSearchFailed = true; }
     }
     if (view !== request || controller.signal.aborted) return;
+   if (request.removed) rows = rows.filter(row => !request.removed.has(row.id));
    const existingIds = new Set(append ? request.rows.map(row => row.id) : []);
    request.rows = [...(append ? request.rows : []), ...rows.filter(row => !existingIds.has(row.id))];
    request.page = next || null;
    paintRows(request);
-    if (!searching && !request.partial && targetFolder !== 'LOCAL_DRAFTS') cacheList(request);
+    if (!searching && !request.partial && !request.editedWhileLoading && targetFolder !== 'LOCAL_DRAFTS') cacheList(request);
     status(draftSearchFailed ? 'Saved drafts could not be searched.' : request.partial ? 'Some Gmail messages could not load. Refresh to retry.'
      : rows.length ? '' : append ? 'No more messages.' : searching ? 'No messages match these filters.'
     : targetFolder === 'LOCAL_DRAFTS' ? 'No drafts on this device.' : 'No messages in this mailbox.');
    if (preview && !previewOpened) {
     previewOpened = true;
-    if (rows.length && targetFolder !== 'LOCAL_DRAFTS' && matchMedia('(min-width: 761px)').matches) read(rows[0], $('#messages').firstElementChild);
+    if (rows.length && targetFolder !== 'LOCAL_DRAFTS' && matchMedia('(min-width: 761px)').matches) read(rows[0], $('#messages .message-row'));
    }
   } catch (error) {
    if (view === request && !controller.signal.aborted) fail(error);
   } finally {
-   if (request.controller === controller) request.loading = false;
+   if (request.controller === controller) request.loading = request.streaming = false;
    if (view === request && request.controller === controller) {
+    $('#messages').removeAttribute('aria-busy');
     $('#more').hidden = !request.page;
     $('#more').disabled = false;
    }
@@ -483,10 +622,13 @@ export function initializeInbox(siteBackend) {
  function updateRows(key, message, flags, remove = false) {
   // Do not let a list request started before a mutation restore older flags.
   const request = view;
-  if (request?.key === key && request.loading) {
+  if (request?.key === key && request.streaming) {
+   request.editedWhileLoading = true;
+  } else if (request?.key === key && request.loading) {
    request.controller.abort();
    request.controller = new AbortController();
    request.loading = false;
+   $('#messages').removeAttribute('aria-busy');
    $('#more').disabled = false;
    $('#more').hidden = !request.page;
   }
@@ -503,15 +645,20 @@ export function initializeInbox(siteBackend) {
   if (request?.key !== key) return;
    if (('unread' in flags && request.criteria.unread !== undefined && request.criteria.unread !== flags.unread) ||
        ('starred' in flags && (request.criteria.starred || request.folder === 'STARRED') && !flags.starred)) remove = true;
+  if (remove && request.streaming) (request.removed ??= new Set()).add(message.id);
   if (remove) {
    request.rows = request.rows.filter(row => row.id !== message.id);
    paintRows(request);
   } else {
    request.rows.forEach(row => { if (row.id === message.id) Object.assign(row, flags); });
-   for (const row of $('#messages').children) {
+   for (const row of $('#messages').querySelectorAll('.message-row')) {
      if (row.dataset.id !== message.id) continue;
-    if ('unread' in flags) row.classList.toggle('unread', flags.unread);
+    if ('unread' in flags) {
+     row.classList.toggle('unread', flags.unread);
+     decorate(row.parentElement.querySelector('[data-quick=ALL]'),'ALL',flags.unread?'Mark read':'Mark unread',true);
+    }
     if ('starred' in flags) {
+     decorate(row.parentElement.querySelector('[data-quick=STARRED]'),'STARRED',flags.starred?'Unstar':'Star',true);
      const star = row.querySelector('.row-star');
      star.textContent = flags.starred ? '★' : '';
      star.hidden = !flags.starred;
@@ -546,7 +693,7 @@ export function initializeInbox(siteBackend) {
    const { full, content } = await messageContent(key, message.id);
    if (!active()) return;
 
-   button = [...$('#messages').children].find(row => row.dataset.id === message.id) || button;
+   button = [...$('#messages').querySelectorAll('.message-row')].find(row => row.dataset.id === message.id) || button;
    document.querySelectorAll('.message-row').forEach(row => {
     row.classList.toggle('selected', row === button);
     if (row === button) row.setAttribute('aria-current', 'true');
@@ -624,7 +771,7 @@ export function initializeInbox(siteBackend) {
     conversation(timeline,rows,message.id,item=>{
      if (!active()) return;
      const source=context.rows.find(row=>row.id===item.id) || item;
-     read(source,renderRow(source));
+     read(source,renderRow(source).querySelector('.message-row'));
     });
    }).catch(()=>{ /* A failed thread lookup must not block the message. */ });
 
@@ -649,6 +796,10 @@ export function initializeInbox(siteBackend) {
    if (remoteBlocked) {
     action('Load external images', () => { loadedImages.add(imageKey); return read(message, button); });
    }
+   highlight(from,[...context.criteria.terms,context.criteria.from]);
+   highlight(to,[...context.criteria.terms,context.criteria.to]);
+   highlight(body,context.criteria.terms);
+   highlight(title,[...context.criteria.terms,context.criteria.subject]);
    reader.append(body);
    const inlineFiles = media.inlineFiles(body);
    const files = text('div', '', 'file-list');
@@ -696,7 +847,48 @@ export function initializeInbox(siteBackend) {
  const composeForm = $('#compose-form');
  const composer = richComposer($('#body'), $('#format-toolbar'), $('#link-panel'));
  const saveStatus = $('#draft-status');
- let saveTimer;
+ let saveTimer, cancelCountdown;
+ function countdown() {
+  return new Promise(resolve => {
+   const end = performance.now() + 7000;
+   const undo = text('button', 'Undo send');
+   undo.type = 'button';
+   undo.id = 'undo-send';
+   const label = text('span');
+   const feedback = $('#compose-status');
+   feedback.replaceChildren(label, undo);
+   const finish = ok => {
+    clearTimeout(timer);
+    cancelCountdown = null;
+    feedback.textContent = ok ? 'Sending…' : 'Send cancelled. Your draft is still open.';
+    resolve(ok);
+   };
+   let timer;
+   function tick() {
+    const remaining = end - performance.now();
+    if (remaining <= 0) return finish(true);
+    label.textContent = 'Sending in ' + Math.ceil(remaining / 1000) + 's ';
+    timer = setTimeout(tick, Math.min(remaining, 1000));
+   }
+   undo.onclick = cancelCountdown = () => finish(false);
+   tick();
+   undo.focus();
+  });
+ }
+ window.addEventListener('pagehide', () => cancelCountdown?.());
+ $('#reply-template').onchange = event => {
+  const template = event.target.value;
+  if (!template || !draft || sending) return;
+  event.target.value = '';
+  const line = text('div', template);
+  line.dir = 'auto';
+  $('#body').append(line);
+  composer.focus();
+  const selection = getSelection();
+  selection.selectAllChildren(line);
+  selection.collapseToEnd();
+  scheduleDraft();
+ };
  async function requireDraftStorage() {
   const storage = await draftStorage;
   if (!storage) throw Error('This browser could not open draft storage.');
@@ -710,13 +902,14 @@ export function initializeInbox(siteBackend) {
   ...composer.fields()
  });
   async function compose(message = null, saved = null) {
+  if (sending || closing || disposed) return;
   if (composeDialog.open) {
    layout.mode('normal');
    $('#body').focus();
    if (message || saved) $('#compose-status').textContent='Close the current draft before opening another.';
    return;
   }
-  if (!current || disposed || composing || sending) return;
+  if (!current || composing) return;
   const account = current;
   composing = true;
   try {
@@ -785,6 +978,7 @@ export function initializeInbox(siteBackend) {
     if (!stored && !strict && !gmailDraftId) stored = await storage.save({ ...entry, id: crypto.randomUUID(), revision: 0 }, files);
     if (!stored) throw Error('The draft changed in another tab.');
    state.record = stored;
+   if (draft === state && state.queued === signature && !closing && !sending) showSavedDraft(stored);
    if (draft === state && state.queued === signature) saveStatus.textContent = 'Saved on this device.';
    return true;
   }).catch(() => {
@@ -813,7 +1007,7 @@ export function initializeInbox(siteBackend) {
  function finishDraft() {
   composeDialog.close();
   draft = null;
-  if (folder === 'LOCAL_DRAFTS') load(false, true);
+  if (view?.folder === 'LOCAL_DRAFTS' || (view?.folder === 'ALL' && activeSearch)) load(false, true);
  }
 
  async function closeDraft() {
@@ -917,12 +1111,13 @@ export function initializeInbox(siteBackend) {
    state.sendKey = crypto.randomUUID();
   }
   const saving = saveDraft(true);
+  layout.mode('normal');
   const controls = [...composeDialog.querySelectorAll('button, input, select, textarea')].filter(control => !control.disabled);
   sending = true;
   $('#body').contentEditable = 'false';
   controls.forEach(control => { control.disabled = true; });
-  $('#compose-status').textContent = 'Sending…';
   try {
+   if (!await countdown() || disposed || draft !== state) return;
    await withDraftLock(state, async () => {
     if (!await saving) throw Error('Save this draft successfully before sending. Your message is still open.');
     const storage = await requireDraftStorage();
@@ -934,6 +1129,7 @@ export function initializeInbox(siteBackend) {
      for (let i = 0; i < bytes.length; i += 32768) binary += String.fromCharCode(...bytes.subarray(i, i + 32768));
      files.push({ name: file.name, type: file.type, content: btoa(binary) });
     }
+    if (disposed) return;
     const data = { ...message, files, idempotencyKey: state.sendKey, replyId, replyReferences };
     if (account === 'domain') await domain('send', data);
     else {
@@ -948,6 +1144,7 @@ export function initializeInbox(siteBackend) {
       if (!await saveDraft(true)) throw Error('The Gmail draft was created. Save locally before sending it.');
      }
      try {
+      if (disposed) return;
       await gmail('drafts/send', { method: 'POST', body: JSON.stringify({ id: state.gmailDraftId }) }, account);
      } catch (error) {
       if (error.status !== 404) throw error;
@@ -994,7 +1191,11 @@ export function initializeInbox(siteBackend) {
    const notice = $('#session-notice');
    notice.hidden = false;
   }
-  return () => {
+  return async () => {
+   let flush;
+   try { flush = sending || closing ? draft?.pending ?? true : saveDraft(); }
+   catch { flush = false; }
+   cancelCountdown?.();
    disposed = true;
    layout.dispose();
    view?.controller.abort();
@@ -1002,6 +1203,7 @@ export function initializeInbox(siteBackend) {
    readerMedia?.dispose();
    for (const dialog of mailbox.querySelectorAll('dialog[open]')) dialog.close();
    draft = null;
+   selectedIds.clear();
    accounts.clear();
    lists.clear();
    summaries.clear();
@@ -1011,6 +1213,8 @@ export function initializeInbox(siteBackend) {
    $('#alias-list').replaceChildren();
    composeForm.reset();
    composer.reset();
-   draftStorage.then(storage => storage?.close());
+   const saved = await flush;
+   (await draftStorage)?.close();
+   return saved;
   };
 }

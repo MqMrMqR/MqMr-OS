@@ -1,8 +1,8 @@
-import { enter, saveMotion } from './page-motion.js?v=82963c910948';
-import { loadProfileRecord, platforms, profileChangeKey, validateProfile } from './profile-content.js?v=82963c910948';
-import { applyAppearance, normalizeAppearance, renderTitle, titleText } from './profile-appearance.js?v=82963c910948';
-import { bindProfileDetails } from './profile-details.js?v=82963c910948';
-import { cursorTrail } from './cursor-trail.js?v=82963c910948';
+import { enter, saveMotion } from './page-motion.js?v=09407c74da9a';
+import { loadProfileRecord, platforms, profileChangeKey, validateProfile } from './profile-content.js?v=09407c74da9a';
+import { applyAppearance, normalizeAppearance, renderTitle, titleText } from './profile-appearance.js?v=09407c74da9a';
+import { bindProfileDetails } from './profile-details.js?v=09407c74da9a';
+import { cursorTrail } from './cursor-trail.js?v=09407c74da9a';
 
 const site = document.querySelector('.profile-home');
 function track(platform,action) {
@@ -65,7 +65,7 @@ function rememberPublicProfile(record) {
   try { localStorage.setItem(cacheKey, JSON.stringify({...record,savedAt:Date.now()})); }
   catch { /* Storage is optional for the public profile. */ }
 }
-let loading = false;
+let loading = false, pendingRefresh = false;
 let retryTimer;
 const loadError = document.querySelector('.profile-load-error');
 const retryButton = loadError.querySelector('button');
@@ -135,7 +135,7 @@ function renderProfile(record) {
 }
 
 async function refreshProfile(retry = true) {
-  if (loading) return;
+  if (loading) { pendingRefresh = true; return; }
   clearTimeout(retryTimer);
   loading = true;
   retryButton.disabled = true;
@@ -157,6 +157,10 @@ async function refreshProfile(retry = true) {
   } finally {
     loading = false;
     retryButton.disabled = false;
+    if (pendingRefresh) {
+      pendingRefresh = false;
+      refreshProfile();
+    }
   }
 }
 

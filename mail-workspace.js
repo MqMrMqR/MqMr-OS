@@ -1,4 +1,4 @@
-import { decorate } from './ui-icons.js?v=82963c910948';
+import { decorate } from './ui-icons.js?v=09407c74da9a';
 
 const $ = selector => document.querySelector(selector);
 function setting(name, value) {
@@ -31,10 +31,17 @@ export function workspace() {
     collapse.setAttribute('aria-expanded', String(!flag));
     decorate(collapse,'panel',flag?'Expand sidebar':'Collapse sidebar',true);
   }
-  narrow(setting('narrow')==='true');
+  const tablet = matchMedia('(min-width:761px) and (max-width:1050px)');
+  const sidebarPreference = () => tablet.matches ? 'tabletNarrow' : 'narrow';
+  function syncSidebar() {
+    const preference = setting(sidebarPreference());
+    narrow(preference == null ? tablet.matches : preference === 'true');
+  }
+  syncSidebar();
+  tablet.addEventListener('change',syncSidebar);
   collapse.onclick = () => {
     narrow(!root.classList.contains('narrow'));
-    setting('narrow',root.classList.contains('narrow'));
+    setting(sidebarPreference(),root.classList.contains('narrow'));
   };
   function resize(percent) {
     const size = Math.max(25,Math.min(57,Math.round(percent)));
@@ -126,7 +133,10 @@ export function workspace() {
     }
   }
   document.addEventListener('keydown',shortcut);
-  return { mode, dispose:()=>document.removeEventListener('keydown',shortcut) };
+  return { mode, dispose() {
+    tablet.removeEventListener('change',syncSidebar);
+    document.removeEventListener('keydown',shortcut);
+  } };
 }
 
 export function bindSwipe(button,message,apply) {

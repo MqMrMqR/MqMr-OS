@@ -1,4 +1,4 @@
-import { request } from './connect.js?v=82963c910948';
+import { request } from './connect.js?v=09407c74da9a';
 
 const MiB = 1024 * 1024;
 const format = new Intl.NumberFormat('en-US', {maximumFractionDigits: 2});
@@ -16,7 +16,7 @@ function meter(key, used, total, display) {
   const bar = $(key + '-bar');
   bar.max = total;
   bar.value = used;
-  bar.classList.toggle('near-limit', percent >= 90);
+  bar.classList.toggle('near-limit', percent >= 85);
   $(key + '-value').textContent = display(used) + ' / ' + display(total);
   $(key + '-free').textContent = display(free) + ' remaining';
   const ratio = percent > 0 && percent < 0.01 ? '<0.01' :
@@ -44,7 +44,23 @@ export function mailUsage() {
     save.disabled = reset.disabled || !form.checkValidity();
   }
 
+  function warn(data) {
+    const meter = $('quota-warning');
+    const high = [['Messages',data.messages/data.messageLimit],['Storage',data.storedBytes/(data.storageMiB*MiB)]]
+      .filter(([,ratio])=>ratio>=.85);
+    meter.hidden=!high.length;
+    meter.textContent=high.length ? high.map(([label,n])=>label+' '+Math.floor(n*100)+'% used').join(' · ')+' — Review limits ↗' : '';
+  }
+  async function check() {
+    const ticket=generation;
+    if ((!owner && !preview) || busy || document.hidden) return;
+    try {
+      const data=preview ? sample : await request({op:'inbox-quota'},owner);
+      if (ticket===generation && !busy) warn(data);
+    } catch { /* Leave the last known warning until a successful refresh. */ }
+  }
   function render(data) {
+    warn(data);
     current = data;
     meter('storage', data.storedBytes, data.storageMiB * MiB, bytes);
     meter('messages', data.messages, data.messageLimit, format.format);
@@ -98,10 +114,17 @@ export function mailUsage() {
     if (!changed() || confirm('Discard unsaved limit changes and refresh?')) update();
   };
   setInterval(() => {
+    if (panel.hidden) check();
     if (!panel.hidden && !document.hidden && !changed() && !form.contains(document.activeElement)) update(false,true);
   },60000);
 
   return {
+    start(client,demo) {
+      owner=client;
+      preview=demo;
+      if (demo) sample ??= {messages:30, storedBytes:482745, messageLimit:10000, storageMiB:128, revision:1};
+      check();
+    },
     show(visible, client, demo) {
       panel.hidden = !visible;
       if (!visible) return;
@@ -112,6 +135,7 @@ export function mailUsage() {
     },
     clear() {
       generation++;
+      $('quota-warning').hidden=true;
       panel.hidden = $('quota-data').hidden = true;
       busy = false;
       current = owner = sample = null;

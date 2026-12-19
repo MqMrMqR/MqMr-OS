@@ -2,7 +2,7 @@ const siteOrigin = 'https://mqmr.bio';
 const prefix = '/api/device-session/';
 const backend = 'https://ebufvcuxcypoxwbvcbjg.supabase.co/functions/v1/device-sessions/';
 const hosts = new Set(['mqmr.bio','www.mqmr.bio']);
-const hsts = 'max-age=86400';
+const hsts = 'max-age=604800';
 const pages = new Set(['/', '/index.html', '/inbox.html', '/editor.html', '/privacy.html', '/downloads.html', '/Stealth', '/Stealth/', '/Stealth/index.html']);
 
 const encoder = new TextEncoder();
@@ -125,7 +125,8 @@ export default {
         });
       }
       const output = new Headers({
-        'Content-Type': 'application/json',
+        'Content-Type': route === 'connect' && upstream.ok && upstream.headers.get('content-type') === 'application/octet-stream'
+          ? 'application/octet-stream' : 'application/json',
         'Cache-Control': 'no-store',
         'X-Content-Type-Options': 'nosniff',
         'Strict-Transport-Security': hsts

@@ -1,4 +1,4 @@
-import { request, storageURL, transfer, showFiles } from './connect.js?v=82963c910948';
+import { request, storageURL, transfer, showFiles } from './connect.js?v=09407c74da9a';
 
 export function manageConnect(owner) {
   const $ = selector => document.querySelector(selector);
@@ -12,6 +12,8 @@ export function manageConnect(owner) {
   const upload = $('#guest-upload');
   const call = body => request(body, owner);
   let accounts = [];
+  const greetings = new Map();
+  $('#welcome-text').oninput = event => greetings.set(choice.value,event.target.value);
   let busy = false;
   const limits = $('#account-policy');
   const drop = $('#drop-files');
@@ -38,6 +40,17 @@ export function manageConnect(owner) {
       await call({ op:'account-policy', id:choice.value, ...readLimits(limits) });
       await refresh();
       return 'Account limits saved.';
+    });
+  };
+  $('#welcome-form').onsubmit = event => {
+    event.preventDefault();
+    run(async () => {
+      const id = choice.value;
+      const message = $('#welcome-text').value.trim();
+      await call({op:'welcome',id,message});
+      accounts.find(a=>a.id===id).welcome=message;
+      if ($('#welcome-text').value.trim()===message) greetings.delete(id);
+      return 'Guest greeting saved.';
     });
   };
   function hideShare() {
@@ -157,10 +170,12 @@ export function manageConnect(owner) {
     hideShare();
     const guest = accounts.find(a => a.id === id);
     fillLimits(limits, guest.valid_until, guest.max_downloads);
+    $('#welcome-text').value = greetings.get(id) ?? guest.welcome ?? '';
+    if (queueOwner!==id) clearQueue();
     const expired = guest.valid_until && Date.parse(guest.valid_until) <= Date.now();
     $('#guest-summary').textContent = (expired ? 'Expired · ' : '') + 'Last login: ' +
       (guest.last_login ? new Date(guest.last_login).toLocaleString() : 'Never') +
-      ' · Downloads started: ' + guest.downloads + (guest.max_downloads ? ' / ' + guest.max_downloads : '');
+      ' · Downloads: ' + guest.downloads + (guest.max_downloads ? ' / ' + guest.max_downloads : '');
     $('#downloads-log').replaceChildren();
     toggle.textContent = accounts.find(a => a.id === id).enabled ? 'Disable' : 'Enable';
     const data = await call({ op: 'list', id });
@@ -235,28 +250,57 @@ export function manageConnect(owner) {
       return 'Password changed. Guest signed out.';
     });
   };
-  upload.onsubmit = event => {
-    event.preventDefault();
+  let queueOwner, queue = [], policy;
+  const retry = $('#retry-files');
+  function clearQueue() {
+    queue = [];
+    queueOwner = null;
+    retry.hidden = true;
+    $('#upload-queue').replaceChildren();
+    upload.reset();
+  }
+  function sendBatch() {
+    if (choice.value!==queueOwner) return;
     run(async () => {
-      const selected = Array.from($('#guest-files').files);
-      const id = choice.value;
-      let count = 0;
+      retry.hidden = true;
       try {
-        for (const file of selected) {
-          status.textContent = 'Uploading ' + (count + 1) + ' / ' + selected.length + ' · ' + file.name;
-          const { url } = await call({ op: 'upload', id, name: file.name, size: file.size, ...readLimits(upload) });
-          await transfer(storageURL(url, true), file, progress, file.size);
-          count++;
+        for (const entry of queue) {
+          if (entry.done || choice.value!==queueOwner || panel.hidden) continue;
+          const {file,label} = entry;
+          label.textContent = file.name+' · Uploading…';
+          try {
+            if (!file.size || file.size>25*1024*1024) throw Error('Choose a file between 1 byte and 25 MiB.');
+            const {url} = await call({op:'upload',id:queueOwner,name:file.name,size:file.size,...policy});
+            await transfer(storageURL(url,true),file,progress,file.size);
+            entry.done=true;
+            label.textContent=file.name+' · Uploaded';
+            entry.file=null;
+          } catch(error) { label.textContent=file.name+' · '+error.message; }
         }
-      } catch (error) {
-        throw Error(count + ' uploaded. ' + error.message);
       } finally {
-        progress.hidden = true;
-        upload.reset();
+        progress.hidden=true;
+        retry.hidden=queue.every(item=>item.done);
         await files();
       }
-      return count + ' uploaded.';
+      return queue.filter(item=>item.done).length+' / '+queue.length+' uploaded.';
     });
+  }
+  retry.onclick = sendBatch;
+  upload.onsubmit = event => {
+    event.preventDefault();
+    if (busy || !picker.files.length) return;
+    const selected = [...picker.files];
+    const limits = readLimits(upload);
+    clearQueue();
+    queueOwner = choice.value;
+    policy = limits;
+    queue = selected.map(file=>{
+      const label = document.createElement('li');
+      label.textContent=file.name+' · Waiting';
+      $('#upload-queue').append(label);
+      return {file,label};
+    });
+    sendBatch();
   };
   panel.hidden = false;
 }

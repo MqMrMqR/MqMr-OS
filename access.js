@@ -1,8 +1,8 @@
-import { enter } from './page-motion.js?v=82963c910948';
-import { isLocalPreview } from './preview-mode.js?v=82963c910948';
-import { deviceSessionsAvailable, hasRememberedHint, rememberDevice, rememberedOwnerClient } from './device-client.js?v=82963c910948';
-import { allowTabSession, hasTabSession, isOwner, mailboxClient, ownerEmail, sessionStorageKey } from './mail-access.js?v=82963c910948';
-import { signInGuest } from './connect.js?v=82963c910948';
+import { enter } from './page-motion.js?v=09407c74da9a';
+import { isLocalPreview } from './preview-mode.js?v=09407c74da9a';
+import { deviceSessionsAvailable, hasRememberedHint, rememberDevice, rememberedOwnerClient } from './device-client.js?v=09407c74da9a';
+import { allowTabSession, hasTabSession, isOwner, mailboxClient, ownerEmail, sessionStorageKey } from './mail-access.js?v=09407c74da9a';
+import { signInGuest } from './connect.js?v=09407c74da9a';
 
 if (window.self !== window.top) throw new Error('Open MqR directly to sign in.');
 

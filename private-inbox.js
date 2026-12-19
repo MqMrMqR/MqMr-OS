@@ -1,6 +1,6 @@
-import { enter } from './page-motion.js?v=82963c910948';
-import { isOwner, lockOwner, onLocalLock, verifiedOwnerClient } from './mail-access.js?v=82963c910948';
-import { isLocalPreview } from './preview-mode.js?v=82963c910948';
+import { enter } from './page-motion.js?v=09407c74da9a';
+import { isOwner, lockOwner, onLocalLock, verifiedOwnerClient } from './mail-access.js?v=09407c74da9a';
+import { isLocalPreview } from './preview-mode.js?v=09407c74da9a';
 
 const mailbox = document.querySelector('#mailbox');
 const gate = document.querySelector('#mailbox-gate');
@@ -8,14 +8,26 @@ const gateStatus = document.querySelector('#gate-status');
 const redirect = () => location.replace('index.html?access=1');
 let locking = false;
 let disposeInbox;
+let closingInbox;
 function hideInbox() {
+  // Capture innerText while the editor still participates in layout.
+  closingInbox ??= disposeInbox?.() ?? Promise.resolve(true);
   mailbox.hidden = true;
-  disposeInbox?.();
+  return closingInbox;
 }
 
 window.addEventListener('pagehide', () => { mailbox.hidden = true; });
 window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
 
+function afterLock(saved) {
+  if (saved) return redirect();
+  gate.hidden = false;
+  gateStatus.textContent = 'Locked. The latest draft could not be saved. ';
+  const back = document.createElement('button');
+  back.textContent = 'Back to sign in';
+  back.onclick = redirect;
+  gateStatus.append(back);
+}
 async function unlock() {
   if (window.self !== window.top) {
     gateStatus.textContent = 'Open Inbox directly to sign in.';
@@ -24,20 +36,19 @@ async function unlock() {
   try {
     if (isLocalPreview && sessionStorage.getItem('mqmr-inbox-preview') !== '1') return redirect();
     const clientRequest = isLocalPreview
-      ? import('./preview-inbox.js?v=82963c910948').then(({ previewMailbox }) => previewMailbox())
+      ? import('./preview-inbox.js?v=09407c74da9a').then(({ previewMailbox }) => previewMailbox())
       : verifiedOwnerClient({ preloadInbox: true });
-    const [client, { initializeInbox }] = await Promise.all([clientRequest, import('./inbox.js?v=82963c910948')]);
+    const [client, { initializeInbox }] = await Promise.all([clientRequest, import('./inbox.js?v=09407c74da9a')]);
     if (!client) return redirect();
     if (isLocalPreview) {
       mailbox.dataset.preview = 'true';
       document.querySelector('#preview-label').hidden = false;
       document.querySelector('#connect').hidden = true;
     } else {
-      onLocalLock(() => { hideInbox(); redirect(); });
+      onLocalLock(() => { if (!locking) hideInbox().then(afterLock); });
       client.auth.onAuthStateChange((_event, session) => {
         if (!isOwner(session?.user, session?.access_token, true)) {
-          hideInbox();
-          if (!locking) redirect();
+          if (!locking) hideInbox().then(afterLock);
         }
       });
     }
@@ -46,13 +57,14 @@ async function unlock() {
       const button = event.currentTarget;
       button.disabled = true;
       locking = true;
-      hideInbox();
+      const saved = hideInbox();
       gate.hidden = false;
       gateStatus.textContent = 'Inbox locked. Ending the session…';
       try {
+        await saved;
         if (isLocalPreview) sessionStorage.removeItem('mqmr-inbox-preview');
         else await lockOwner(client);
-        redirect();
+        afterLock(await saved);
       } catch {
         const retry = document.createElement('button');
         retry.textContent = 'Retry ending the session';

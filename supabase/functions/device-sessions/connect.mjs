@@ -60,6 +60,10 @@ export async function connect(db, body, admin, hash, json, ownerEmail) {
       if (saved.error?.code === 'MQ005') return json({error:'Usage has increased. Refresh and choose higher limits.'},409);
       return json(result(saved));
     }
+    if (op === 'health') {
+      const [stats,storage] = await Promise.all([db.rpc('site_health'),db.storage.getBucket(bucket).catch(()=>null)]);
+      return json({...result(stats),storage:storage?.data?.public===false});
+    }
     if (op === 'overview') return json(result(await db.rpc('admin_summary')));
     if (op === 'timeline') {
       if (typeof body.id !== 'string' || !uuid.test(body.id)) return bad();
@@ -71,7 +75,7 @@ export async function connect(db, body, admin, hash, json, ownerEmail) {
     }
     if (op === 'accounts') {
       await ensureBucket(db.storage);
-      return json({ accounts: result(await accounts().select('id,email,enabled,last_login,valid_until,max_downloads,downloads').order('email')) });
+      return json({ accounts: result(await accounts().select('id,email,enabled,last_login,valid_until,max_downloads,downloads,welcome').order('email')) });
     }
     if (op === 'create' || op === 'reset') {
       if (op === 'create' && (email === ownerEmail || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
@@ -89,6 +93,11 @@ export async function connect(db, body, admin, hash, json, ownerEmail) {
     }
     id = body.id;
     if (typeof id !== 'string' || !uuid.test(id)) return bad();
+    if (op === 'welcome') {
+      if (typeof body.message !== 'string' || body.message.length > 400) return bad();
+      result(await accounts().update({welcome:body.message.trim()}).eq('id',id).select('id').single());
+      return json({ok:true});
+    }
     if (op === 'account-policy') {
       if (expired(settings.valid_until)) Object.assign(settings, { session_hash: null, expires_at: null });
       result(await accounts().update(settings).eq('id', id).select('id').single());
@@ -116,11 +125,11 @@ export async function connect(db, body, admin, hash, json, ownerEmail) {
       return json({ ok: true });
     }
     // Never use a folder or account id supplied by a guest.
-    account = result(await accounts().select('id,valid_until,downloads,max_downloads').eq('session_hash', digest).eq('enabled', true)
+    account = result(await accounts().select('id,valid_until,downloads,max_downloads,welcome').eq('session_hash', digest).eq('enabled', true)
       .gt('expires_at', new Date().toISOString()).maybeSingle());
     if (!account || expired(account.valid_until)) return denied();
     id = account.id;
-    if (!['list','transfer','resolve'].includes(op)) return bad();
+    if (!['list','transfer','confirm','resolve'].includes(op)) return bad();
     if (body.share != null) {
       if (typeof body.share !== 'string' || body.share.length !== 72) return bad();
       linkHash = await hash(body.share);
@@ -156,7 +165,7 @@ export async function connect(db, body, admin, hash, json, ownerEmail) {
       }
       if (page.length < 100) break;
     }
-    return json({ files: items, history });
+    return json({ files: items, history, welcome: account?.welcome });
   }
   if (admin && op === 'upload') {
     if (!validName(body.name) || !Number.isSafeInteger(body.size) || body.size < 1 || body.size > limit) {
@@ -171,23 +180,34 @@ export async function connect(db, body, admin, hash, json, ownerEmail) {
   const name = fileName(key);
   if (!name) return bad();
   const path = id + '/' + key;
-  if (!admin && op === 'transfer') {
-    const unavailable = () => json({ error: 'File unavailable, expired or already claimed.' }, 409);
-    const lease = result(await db.rpc('connect_reserve', {
-      p_id: id, p_key: key, p_session: digest, p_link: linkHash
+  if (!admin && (op === 'transfer' || op === 'confirm')) {
+    const unavailable = () => json({error:'Transfer expired or replaced. Refresh to check the file.'},409);
+    if (typeof body.attempt !== 'string' || !uuid.test(body.attempt)) return bad();
+    const step = async (p_step,p_value=null) => result(await db.rpc('connect_delivery_step',{
+      p_id:id,p_key:key,p_session:digest,p_link:linkHash,p_attempt:body.attempt,p_step,p_value
     }));
-    if (!lease) return unavailable();
-    const finish = success => db.rpc('connect_finish', { p_id: id, p_lease: lease, p_success: success });
-    let file;
-    try {
-      file = await files.download(path);
-    } finally {
-      if (!file?.data || file.error) result(await finish(false));
+    if (op==='confirm') {
+      if (typeof body.receipt!=='string' || !/^[a-f0-9]{64}$/.test(body.receipt)) return bad();
+      const material = await step('confirm',body.receipt);
+      return material ? json({material}) : unavailable();
     }
-    if (!file.data || file.error) return json({ error: 'File not found.' }, 404);
-    if (!result(await finish(true))) return unavailable();
-    return new Response(file.data, { headers: { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'private, no-store',
-      'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'attachment' } });
+    if (!Number.isSafeInteger(body.offset) || body.offset<0 || body.offset>limit+16) return bad();
+    if (!await step('begin')) return unavailable();
+    const file = await files.download(path);
+    if (!file.data || file.error) return json({error:'File not found.'},404);
+    if (file.data.size>limit || body.offset>=file.data.size+16) return bad();
+    const bytes = await file.data.arrayBuffer();
+    const checksum = async data => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),
+      byte=>byte.toString(16).padStart(2,'0')).join('');
+    const material = await step('source',await checksum(bytes));
+    if (!material) return unavailable();
+    const raw = Uint8Array.from(atob(material),c=>c.charCodeAt(0));
+    const aes = await crypto.subtle.importKey('raw',raw.slice(0,32),'AES-GCM',false,['encrypt']);
+    const sealed = await crypto.subtle.encrypt({name:'AES-GCM',iv:raw.slice(32)},aes,bytes);
+    if (!await step('seal',await checksum(sealed))) return unavailable();
+    return new Response(new Uint8Array(sealed,body.offset), {headers:{
+      'Content-Type':'application/octet-stream','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'
+    }});
   }
   const target = { account_id: id, object_key: key };
   if (admin && op === 'file-policy') {

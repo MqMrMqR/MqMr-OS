@@ -1,4 +1,4 @@
-import { colorGroups, normalizeAppearance } from './profile-appearance.js?v=82963c910948';
+import { colorGroups, normalizeAppearance } from './profile-appearance.js?v=09407c74da9a';
 
 // Outer, panel, nav, line, ink, muted, then five syntax accents.
 const themes = [

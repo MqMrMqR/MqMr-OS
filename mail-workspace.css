@@ -83,3 +83,54 @@
   max-inline-size: 70ch;
 }
 .mail-text :is(pre, code) { font-family: var(--mono); }
+
+.mail-line { position:relative; display:grid; grid-template-columns:2rem minmax(0,1fr); align-items:center; }
+.mail-line > input { accent-color:var(--purple); justify-self:center; width:16px; height:16px; }
+.mail-line:has(:checked) { background:color-mix(in srgb,var(--purple) 9%,transparent); }
+.mail-line .message-row { padding-inline-start:.25rem; }
+.quick-mail { display:flex; position:absolute; right:.35rem; top:.32rem; opacity:0; pointer-events:none; background:var(--os-panel); transition:opacity .15s; }
+.quick-mail button { padding:.26rem .52rem; color:var(--purple); }
+.mail-line:focus-within .quick-mail { opacity:1; pointer-events:auto; }
+@media(hover:hover) { .mail-line:hover .quick-mail { opacity:1; pointer-events:auto; } }
+#batch { position:sticky; top:0; z-index:2; display:flex; gap:.3rem; align-items:center; flex-wrap:wrap; padding:.5rem; background:var(--os-panel); font:12px var(--mono); }
+#batch button { padding:.35rem .55rem; font-size:.78rem; }
+#reply-template { max-width:100%; min-width:0; width:100%; text-overflow:ellipsis; font-size:.85rem; }
+#undo-send { color:var(--yellow); margin-inline-start:.5rem; }
+.mail-app mark { background:var(--yellow); color:#19171a; border-radius:2px; }
+#reader .mail-empty { text-align:center; margin:24vh auto 0; font: .93rem/1.7 var(--mono); }
+#reader .mail-empty::before { content:'{ inbox }'; display:block; font:600 1.45rem/2 var(--mono); color:var(--purple); }
+#messages:empty:not([aria-busy=true])::after { content:'// No messages'; display:block; font:.85rem var(--mono); color:var(--os-muted); padding:2rem; }
+@media(max-width:760px) {
+ #mailbox-title { display:none; }
+ #mobile-folder { text-align:center; }
+ .mail-line > input { width:18px; height:18px; }
+}
+
+.mail-line > input { cursor:pointer; border-radius:4px; }
+.mail-line > input:not(:checked,:focus-visible) { opacity:.62; }
+.quick-mail { border:1px solid var(--os-border); border-radius:.45rem; box-shadow:0 3px 12px #0002; }
+.quick-mail button { border:0; background:transparent; display:grid; place-items:center; min-height:34px; }
+.quick-mail button:hover { background:var(--os-hover); }
+.quick-mail [data-quick=TRASH]:hover { color:#ffaaa4; }
+#compose-form footer { position:sticky; bottom:-1.25rem; background:var(--os-panel); padding:.45rem 0; }
+#compose-status:has(#undo-send) { position:sticky; bottom:2.6rem; background:var(--os-panel); padding:.5rem 0; z-index:1; }
+@media(max-width:760px) {
+ #compose-dialog:not([data-mode=mini]) { max-height:96dvh; padding:.8rem; padding-bottom:max(.8rem,env(safe-area-inset-bottom)); }
+ #compose-form { gap:.45rem; }
+ #compose-form header { top:-.8rem; }
+ #compose-form footer { bottom:-.8rem; display:flex; flex-wrap:wrap; gap:.25rem; justify-content:space-between; }
+ #compose-form footer button { font-size:.8rem; padding:.5rem; }
+ #compose-form .format-toolbar { flex-wrap:nowrap; overflow:auto; }
+ #compose-form .format-toolbar button { flex-shrink:0; min-height:38px; padding-inline:.45rem; }
+ #compose-status:has(#undo-send) { bottom:2.7rem; }
+}
+@media(hover:none) { .quick-mail:not(:focus-within) { display:none; } }
+
+.mail-sidebar #commands { font-size:.8rem; padding-inline:.35rem; gap:.4rem; }
+@media(min-width:761px) and (max-width:1050px) {
+  .mail-toolbar { gap:.5rem; padding:.65rem .8rem; }
+  #mail-search { flex:1 1 14rem; max-width:20rem; }
+  .message-reader { padding:1rem; }
+  .reader-actions { gap:.2rem; }
+  .reader-actions button { min-height:40px; padding:.55rem; }
+}

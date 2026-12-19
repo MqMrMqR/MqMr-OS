@@ -116,3 +116,12 @@ test('page motion and footer text are bounded and safe for older profiles', () =
   assert.equal(normalizeAppearance({footer:'{name} · {year}'}).footer,'{name} · {year}');
   assert.equal(normalizeAppearance({footer:'a'.repeat(200)}).footer.length,96);
 });
+
+test('experimental effects are opt-in and shared background settings can be disabled', () => {
+  assert.deepEqual(normalizeAppearance().effects, {
+    typing:false,glow:false,tilt:false,arrow:false,ripple:false,dots:true,spotlight:true
+  });
+  const effects = {typing:true,glow:true,tilt:true,arrow:true,ripple:true,dots:false,spotlight:false};
+  assert.deepEqual(normalizeAppearance({effects}).effects,effects);
+  assert.deepEqual(normalizeAppearance({effects:{glow:'false',other:true}}).effects,normalizeAppearance().effects);
+});

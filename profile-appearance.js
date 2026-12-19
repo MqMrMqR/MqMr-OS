@@ -1,4 +1,4 @@
-import { normalizeMotion } from './page-motion.js?v=82963c910948';
+import { normalizeMotion } from './page-motion.js?v=09407c74da9a';
 export const colorGroups = {
   'Title and intro': {
     'name-text': ['Name', '#a5d6ff'],
@@ -80,6 +80,8 @@ export function normalizeAppearance(value, legacySemicolon) {
     pageMotion: normalizeMotion(value?.pageMotion),
     footer: typeof value?.footer==='string' ? value.footer.replace(/[\r\n\t]/g,' ').slice(0,96) : '',
     trail: value?.trail !== false,
+    effects: Object.fromEntries(['typing','glow','arrow','tilt','ripple','dots','spotlight'].map(key =>
+      [key, typeof value?.effects?.[key] === 'boolean' ? value.effects[key] : ['dots','spotlight'].includes(key)])),
     logoMotion: ['slide','flip','spring','focus','wipe','still'].includes(value?.logoMotion) ? value.logoMotion : 'fade',
     colors: colors(value?.colors, palette),
     social: Object.fromEntries(Object.entries(defaultSocial).map(([key, fallback]) =>
@@ -89,6 +91,7 @@ export function normalizeAppearance(value, legacySemicolon) {
 }
 
 export function applyAppearance(element, appearance) {
+  element.dataset.effects = Object.keys(appearance.effects).filter(key=>appearance.effects[key]).join(' ');
   element.dataset.logoMotion = appearance.logoMotion;
   element.style.setProperty('--word-space', appearance.wordSpacing / 100 + 'em');
   element.style.setProperty('--handle-gap', appearance.handleGap / 100 + 'em');
@@ -110,7 +113,7 @@ export function titleText({ name, handle, appearance: { ending } }) {
 }
 
 export function renderTitle(element, profile, animate) {
-  const { name, handle, appearance: { ending } } = profile;
+  const { name, handle, appearance: { ending, effects } } = profile;
   clearTimeout(titleTimers.get(element));
   titleTimers.delete(element);
   const parts = document.createElement('span');
@@ -122,6 +125,7 @@ export function renderTitle(element, profile, animate) {
   const timeline = [];
   const interval = Math.min(85, 1250 / Math.max(1, graphemes(name + '{' + handle + '}').length));
   let time = 100;
+  let lastInterval = interval;
   function add(parent, value, className) {
     const segment = document.createElement('span');
     segment.className = className;
@@ -135,7 +139,8 @@ export function renderTitle(element, profile, animate) {
       node.textContent = char;
       segment.append(node);
       timeline.push({ node, time });
-      time += interval;
+      lastInterval = effects?.typing ? interval * (0.64 + Math.random() * .62 + (char === '{' ? .85 : 0)) : interval;
+      time += lastInterval;
     }
     parent.append(segment);
   }
@@ -150,7 +155,7 @@ export function renderTitle(element, profile, animate) {
   add(alias, handle, 'name-handle');
   add(alias, '}', 'name-brace');
   if (ending.enabled && ending.text.trim()) {
-    time += ending.delay - interval;
+    time += ending.delay - lastInterval;
     add(alias, ending.text, 'name-ending');
   }
   parts.append(alias);

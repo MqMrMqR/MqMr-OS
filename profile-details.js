@@ -75,6 +75,15 @@ export function bindProfileDetails(root, { preview = false, onCopy } = {}) {
   });
 
   bindPointer(surface);
+  const resetTilt = () => avatar.style.removeProperty('transform');
+  avatar.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse' || !avatar.closest('[data-effects~=tilt]') ||
+        matchMedia('(prefers-reduced-motion: reduce)').matches) return resetTilt();
+    const r = avatar.getBoundingClientRect();
+    const x = (e.clientX-r.left)/r.width-.5, y = (e.clientY-r.top)/r.height-.5;
+    avatar.style.transform = 'perspective(380px) rotateX('+(-y*15)+'deg) rotateY('+(x*15)+'deg)';
+  });
+  avatar.addEventListener('pointerleave',resetTilt);
 
   if (preview) surface.tabIndex = 0;
   (preview ? root : document).addEventListener('keydown', event => {
@@ -136,6 +145,21 @@ export function bindProfileDetails(root, { preview = false, onCopy } = {}) {
 
 export function bindPointer(surface, { magnetic = true } = {}) {
   const finePointer = matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
+  surface.addEventListener('pointerdown', event => {
+    if (event.target.closest('.preview-surface') && !surface.matches('.preview-surface')) return;
+    if (event.button!==0 || !event.isPrimary || !surface.closest('[data-effects~=ripple]') ||
+        event.target.closest('input,select,textarea,dialog,[contenteditable]') ||
+        matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const dot = document.createElement('i');
+    dot.className = 'click-wave';
+    dot.setAttribute('aria-hidden','true');
+    const rect = surface.getBoundingClientRect();
+    dot.style.left = event.clientX-rect.left+'px';
+    dot.style.top = event.clientY-rect.top+'px';
+    surface.append(dot);
+    dot.animate([{opacity:.28,transform:'scale(.15)'},{opacity:0,transform:'scale(1)'}],
+      {duration:360,easing:'ease-out'}).finished.finally(()=>dot.remove());
+  });
   let pointerIdleTimer;
   function hidePointerEffects() {
     clearTimeout(pointerIdleTimer);

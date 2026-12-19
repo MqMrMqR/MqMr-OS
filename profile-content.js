@@ -1,6 +1,6 @@
-import { isLocalPreview } from './preview-mode.js?v=82963c910948';
-import { url, publishableKey } from './mail-access.js?v=82963c910948';
-import { normalizeAppearance } from './profile-appearance.js?v=82963c910948';
+import { isLocalPreview } from './preview-mode.js?v=09407c74da9a';
+import { url, publishableKey } from './mail-access.js?v=09407c74da9a';
+import { normalizeAppearance } from './profile-appearance.js?v=09407c74da9a';
 
 const storageKey = 'mqr-profile-preview';
 export const profileChangeKey = 'mqr-profile-published';

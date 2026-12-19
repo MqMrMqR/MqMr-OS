@@ -1,15 +1,15 @@
-import { enter, saveMotion } from './page-motion.js?v=82963c910948';
-import { createStudio } from './studio.js?v=82963c910948';
-import { isLocalPreview } from './preview-mode.js?v=82963c910948';
-import { manageTraffic } from './traffic.js?v=82963c910948';
-import { manageConnect } from './connect-admin.js?v=82963c910948';
-import { isOwner, lockOwner, onLocalLock, verifiedOwnerClient } from './mail-access.js?v=82963c910948';
-import { loadProfileRecord, platforms, profileChangeKey, saveProfile } from './profile-content.js?v=82963c910948';
-import { manageDevices } from './device-client.js?v=82963c910948';
-import { appearanceLimits, applyAppearance, colorGroups, normalizeAppearance, renderTitle, socialColorLabels } from './profile-appearance.js?v=82963c910948';
-import { bindProfileDetails } from './profile-details.js?v=82963c910948';
-import { cursorTrail } from './cursor-trail.js?v=82963c910948';
-import { presetPalette, presetTextKeys, themePresets } from './profile-themes.js?v=82963c910948';
+import { enter, saveMotion } from './page-motion.js?v=09407c74da9a';
+import { createStudio } from './studio.js?v=09407c74da9a';
+import { isLocalPreview } from './preview-mode.js?v=09407c74da9a';
+import { manageTraffic } from './traffic.js?v=09407c74da9a';
+import { manageConnect } from './connect-admin.js?v=09407c74da9a';
+import { isOwner, lockOwner, onLocalLock, verifiedOwnerClient } from './mail-access.js?v=09407c74da9a';
+import { loadProfileRecord, platforms, profileChangeKey, saveProfile } from './profile-content.js?v=09407c74da9a';
+import { manageDevices } from './device-client.js?v=09407c74da9a';
+import { appearanceLimits, applyAppearance, colorGroups, normalizeAppearance, renderTitle, socialColorLabels } from './profile-appearance.js?v=09407c74da9a';
+import { bindProfileDetails } from './profile-details.js?v=09407c74da9a';
+import { cursorTrail } from './cursor-trail.js?v=09407c74da9a';
+import { presetPalette, presetTextKeys, themePresets } from './profile-themes.js?v=09407c74da9a';
 
 const $ = selector => document.querySelector(selector);
 const form = $('#profile-editor');
@@ -143,6 +143,7 @@ function appearanceInputs() {
     wordSpacing: sliders.wordSpacing.input.valueAsNumber,
     handleGap: sliders.handleGap.input.valueAsNumber,
     trail: $('#edit-trail').checked,
+    effects: Object.fromEntries([...form.querySelectorAll('[data-fx]')].map(el=>[el.dataset.fx,el.checked])),
     footer: $('#edit-footer').value,
     pageMotion: {style: $('#page-motion').value,duration: $('#page-duration').valueAsNumber},
     logoMotion: $('#logo-motion').value,
@@ -194,9 +195,7 @@ async function init() {
       const record = await loadProfileRecord(editClient);
       if (!editClient || locking) return;
       showEditor(record);
-      manageDevices(editClient);
-      manageConnect(editClient);
-      manageTraffic(editClient);
+      bindServices();
       return;
     }
 
@@ -207,8 +206,20 @@ async function init() {
   }
 }
 
+let boundClient;
+function bindServices() {
+  if (!editClient || boundClient === editClient) return;
+  manageDevices(editClient);
+  manageConnect(editClient);
+  manageTraffic(editClient);
+  boundClient = editClient;
+}
 async function loadEditor() {
-  showEditor(await loadProfileRecord(editClient));
+  const client = editClient;
+  const record = await loadProfileRecord(client);
+  if (locking || client !== editClient) return;
+  showEditor(record);
+  bindServices();
 }
 
 function showEditor(record, restoring = false) {
@@ -221,6 +232,7 @@ function showEditor(record, restoring = false) {
   $('#edit-ending-enabled').checked = appearance.ending.enabled;
   $('#edit-ending').value = appearance.ending.text;
   $('#edit-trail').checked = appearance.trail;
+  for (const el of form.querySelectorAll('[data-fx]')) el.checked = appearance.effects[el.dataset.fx];
   sliders.endingDelay.input.value = appearance.ending.delay;
   sliders.wordSpacing.input.value = appearance.wordSpacing;
   sliders.handleGap.input.value = appearance.handleGap;
@@ -465,7 +477,7 @@ function editorSnapshot() {
 
 form.addEventListener('input', event => {
   if (event.target === scope || event.target.id === 'phone-preview-toggle') return;
-  updatePreview();
+  updatePreview(event.target.dataset.fx === 'typing');
   setDirty(true);
   if (!saving) status.textContent = 'Unsaved changes.';
 });
@@ -498,6 +510,7 @@ form.addEventListener('submit', async event => {
   try {
     revision = await saveProfile(editorSnapshot(), editClient, revision);
     saveMotion(appearanceInputs().pageMotion);
+    window.dispatchEvent(new CustomEvent('mqr-effects',{detail:appearanceInputs()}));
     studio.saved();
     setDirty(false);
     reload.hidden = true;

@@ -112,6 +112,25 @@ test('fresh schema replay, owner-only writes, conflict guard and lazy attachment
       "select public.connect_reserve($1,'file',repeat('a',64),'link') lease",[account])).rows[0].lease;
     const finish = async (lease,success) => (await db.query(
       'select public.connect_finish($1,$2,$3) ok',[account,lease,success])).rows[0].ok;
+    const transfer = async (step,value=null) => (await db.query(
+      "select public.connect_delivery_step($1,'file',repeat('a',64),'link',$2,$3,$4) value",
+      [account,id,step,value])).rows[0].value;
+    assert.equal(await transfer('begin'),'ready');
+    const material=await transfer('source','1'.repeat(64));
+    assert.equal(Buffer.from(material,'base64').length,44);
+    assert.equal(await transfer('source','2'.repeat(64)),null);
+    assert.equal(await transfer('seal','3'.repeat(64)),'sealed');
+    assert.equal(await transfer('confirm','4'.repeat(64)),null);
+    assert.equal(await transfer('begin'),'ready');
+    assert.equal(await transfer('source','1'.repeat(64)),material);
+    assert.equal((await db.query("select downloads from public.connect_accounts")).rows[0].downloads,0);
+    assert.equal(await transfer('confirm','3'.repeat(64)),material);
+    assert.equal(await transfer('confirm','3'.repeat(64)),material);
+    assert.equal(await transfer('begin'),null);
+    assert.equal((await db.query("select downloads from public.connect_accounts")).rows[0].downloads,1);
+    await db.exec("select public.record_site_failure('mail',502); select public.record_site_failure('mail',502)");
+    assert.equal((await db.query("select public.site_health() as health")).rows[0].health.errors[0].events,2);
+    await db.exec("delete from public.connect_history; update public.connect_accounts set downloads=0; update public.connect_files set downloads=0,link_hash='link',link_until=now()+interval '1 hour'");
     const first = await reserveGuest();
     assert.ok(first);
     assert.equal(await reserveGuest(),null);
@@ -185,6 +204,7 @@ test('fresh schema replay, owner-only writes, conflict guard and lazy attachment
     const search = async (filters, cursor = []) => (await db.query("select * from public.mail_search('ALL',$1,$2,$3)", [JSON.stringify(filters), cursor[0] ?? null, cursor[1] ?? null])).rows;
     const rows = await search({ terms: ['BILLING_95', 'الرياض'], from: 'sender@', to: 'mqmr@', attachments: true, unread: true });
     assert.deepEqual(rows.map(row => row.id), [id]);
+    assert.match(rows[0].body_preview,/billing_95/);
     assert.equal((await search({ terms: ['billing%95'] })).length, 0);
     assert.equal((await search({ terms: ['billing', 'جدة'], unread: false }))[0].subject, 'Notice');
     assert.equal((await search({ terms: ['billing'], before: '2000-01-01T00:00:00Z' })).length, 0);

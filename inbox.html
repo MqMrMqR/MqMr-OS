@@ -8,8 +8,8 @@
   <meta name="theme-color" content="#141414">
   <title>Inbox · MqR</title>
   <link rel="preconnect" href="https://ebufvcuxcypoxwbvcbjg.supabase.co" crossorigin>
-  <link rel="stylesheet" href="inbox.css?v=82963c910948">
-  <link rel="stylesheet" href="mail-workspace.css?v=82963c910948">
+  <link rel="stylesheet" href="inbox.css?v=09407c74da9a">
+  <link rel="stylesheet" href="mail-workspace.css?v=09407c74da9a">
 </head>
 <body>
   <section class="mailbox-gate" id="mailbox-gate" aria-labelledby="gate-title">
@@ -21,7 +21,7 @@
   <div class="mail-app" id="mailbox" hidden>
     <div class="mobile-mail-bar">
       <button id="open-folders" type="button" aria-haspopup="dialog" aria-controls="mobile-mailboxes" aria-expanded="false">Mailboxes</button>
-      <span>Inbox</span>
+      <span id="mobile-folder">Inbox</span>
       <button id="mobile-compose" type="button" class="primary" disabled>Compose</button>
     </div>
     <aside class="mail-sidebar" aria-label="Mailbox settings">
@@ -88,6 +88,12 @@
       <p id="mail-status" role="status"></p>
       <div class="mail-split">
         <section class="message-list" aria-label="Messages">
+          <div id="batch" hidden>
+            <button id="all-rows">Select all</button><span id="selected-count"></span>
+            <button data-action="read">Read</button><button data-action="unread">Unread</button>
+            <button data-action="star">Star</button><button data-action="archive">Archive</button>
+            <button data-action="trash">Trash</button><button id="clear-rows">Cancel</button>
+          </div>
           <div id="messages"></div>
           <button id="more" hidden>Load more</button>
         </section>
@@ -113,6 +119,15 @@
         <label>From <select id="from" required></select></label>
         <label>To <input id="to" type="email" required></label>
         <label>Subject <input id="subject" maxlength="998" required></label>
+        <select id="reply-template" aria-label="Insert reply template">
+          <option value="">Insert quick reply…</option>
+          <option>Thanks for the update. I’ll take a look and get back to you.</option>
+          <option>Could you send a few more details so I can check this?</option>
+          <option>Confirmed, thank you!</option>
+          <option>شكرًا لك، وصلتني رسالتك وبراجع التفاصيل وأرد عليك.</option>
+          <option>ممكن ترسل لي تفاصيل أكثر؟</option>
+          <option>تم الاستلام، شكرًا لك.</option>
+        </select>
         <div class="compose-editor">
           <div id="format-toolbar" class="format-toolbar" role="group" aria-label="Message formatting">
             <button type="button" data-command="bold" aria-label="Bold" aria-pressed="false"><b>B</b></button>
@@ -156,8 +171,8 @@
       <nav id="image-control" aria-label="Image navigation"><button id="prev-img" aria-label="Previous image">←</button><span aria-live="polite"></span><button id="next-img" aria-label="Next image">→</button></nav>
     </dialog>
   </div>
-  <script src="inbox-config.js?v=82963c910948"></script>
-  <script src="mail-core.js?v=82963c910948"></script>
-  <script type="module" src="private-inbox.js?v=82963c910948"></script>
+  <script src="inbox-config.js?v=09407c74da9a"></script>
+  <script src="mail-core.js?v=09407c74da9a"></script>
+  <script type="module" src="private-inbox.js?v=09407c74da9a"></script>
 </body>
 </html>

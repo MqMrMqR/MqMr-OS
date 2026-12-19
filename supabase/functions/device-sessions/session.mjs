@@ -359,11 +359,18 @@ async function handle(request, env, context) {
 
 export default {
   async fetch(request, env, context) {
+    let response;
     try {
-      return await handle(request, env, context);
+      response = await handle(request, env, context);
     } catch (error) {
-      if (error instanceof HttpError) return json({ error: error.message }, error.status);
-      return json({ error: 'Device sessions are temporarily unavailable.' }, 503);
+      response = error instanceof HttpError ? json({error:error.message},error.status)
+        : json({error:'Device sessions are temporarily unavailable.'},503);
     }
+    if (response.status >= 500 && context?.waitUntil && env.connectClient) {
+      const route = new URL(request.url).pathname.split('/').at(-1);
+      context.waitUntil(Promise.resolve().then(()=>env.connectClient())
+        .then(db=>db.rpc('record_site_failure',{p_area:route,p_code:response.status})).catch(()=>{}));
+    }
+    return response;
   }
 };

@@ -156,3 +156,22 @@ body:not([data-section=files]) #connect-panel,body:not([data-section=security]) 
  #studio-nav nav > button { font-size:.68rem; min-height:48px; white-space:nowrap; }
  #studio-more:is([aria-expanded=true],.section-current) { color:#d9beff; background:#2f273d; }
 }
+
+#studio-tools { width:min(34rem,94vw); color:#edeaf3; font:.9rem/1.6 var(--mono); }
+#tools-list { overflow:auto; max-height:55dvh; margin-top:.7rem; overflow-wrap:anywhere; }
+#tools-list button { display:block; text-align:start; width:100%; background:none; color:inherit; border:0; padding:.6rem; border-radius:.45rem; }
+#tools-list button:is(:hover,:focus-visible) { background:#322a43; color:#e4d4ff; outline-offset:-2px; }
+#tools-list section { padding:.75rem; border-bottom:1px solid var(--line); }
+#tools-list strong,#service-report dd { color:#dbc1ff; }
+#tools-list i { display:inline-block; width:1em; height:1em; border:1px solid #888; margin-right:.5rem; }
+#run-command,#quota-warning { background:#242329; color:#ded9ea; border:1px solid #38353e; padding:.5rem; border-radius:.45rem; font:.8rem var(--mono); }
+#quota-warning { width:100%; margin:.75rem auto; color:#f2d69b; border-color:#725638; }
+#service-report { display:grid; grid-template-columns:1fr auto; font:.85rem/1.7 var(--mono); }
+#service-report :is(dt,dd),#failure-log li { margin:0; padding:.65rem .2rem; border-bottom:1px solid var(--line); }
+#failure-log { padding:0; list-style:none; font:.85rem/1.6 var(--mono); }
+#studio-overflow[data-open] { max-height:68dvh; overflow:auto; }
+@media(max-width:540px) {
+ #service-report { grid-template-columns:1fr; }
+ #service-report dt { padding-bottom:0; border:0; }
+ .studio-top .edit-actions { width:100%; order:5; justify-content:flex-end; padding-bottom:.4rem; }
+}
